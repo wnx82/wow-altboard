@@ -470,6 +470,70 @@ vérifiée par la route elle-même.
 | `/api/export/inventory` | ceux de l'adresse de la page **Inventaires** (`q`, `perso`, `lieux`, filtres, `tri`…), mêmes valeurs par défaut | `AltBoard-inventaires-AAAA-MM-JJ.xlsx` : Résumé (filtres appliqués), Objets (une ligne par objet, dans l'ordre de la page), Détail (une ligne par personnage et par endroit) |
 | `/api/export/finances` | `period` : `7`, `30` (par défaut), `90` ou `all` | `AltBoard-finances-AAAA-MM-JJ.xlsx` : Bilan, Par jour (Par mois pour « Tout »), Par personnage, Journées ; revenus et dépenses par source |
 
+## `GET /api/export/professions`
+
+Exports de la page **Production** (site 0.41.0) : boutons « Exporter » sous les onglets. Session
+requise (401 sinon), vérifiée par la route elle-même. Mêmes données que l'écran, calculées à
+l'heure de l'export. `?market=<id>` choisit l'hôtel des ventes, comme la page.
+
+| `format` | Fichier |
+|---|---|
+| `xlsx` (par défaut) | `AltBoard-production-AAAA-MM-JJ.xlsx` : Résumé (marché, date des prix, dernier fichier Craft Tracker), Cooldowns, Plan du jour, Liste de courses, Recettes, Métiers à monter ; montants en pièces d'or |
+| `csv` | une vue, `view` obligatoire : `cooldowns`, `plan`, `courses`, `recettes` ou `metiers`. RFC 4180 (virgules, `CRLF`), UTF-8 avec BOM, dates ISO 8601 ; une cellule qui commence par `=`, `+`, `-` ou `@` est précédée d'une apostrophe (aucune formule interprétée par un tableur) |
+| `json` | le document de `GET /api/read/professions`, en pièce jointe |
+
+Un `format` ou une `view` inconnus : `400`.
+
+## `GET /api/read/professions`
+
+Lecture des métiers en JSON pour un outil : n8n (nœud HTTP Request), Claude, un script (site
+0.41.0). Lecture seule.
+
+- **Authentification** : `Authorization: Bearer wabr_…`, un jeton de lecture créé dans
+  **Paramètres → Accès en lecture**, ou la session du tableau de bord. Un jeton d'agent (`wab_`)
+  n'est pas accepté, et un jeton de lecture ne vaut pas pour `/api/sync`.
+- **Débit** : 30 lectures par minute par jeton ou par session (`429`, `Retry-After: 60`) ; 20
+  jetons refusés par client en 15 minutes bloquent ce client (`429`).
+- **Refus** : `401` et `WWW-Authenticate: Bearer realm="wow-altboard"` (jeton absent, mal formé,
+  inconnu ou révoqué).
+- **Paramètre** : `market=<id>` (hôtel des ventes des prix), comme la page Production.
+- **Réponse** : `Cache-Control: private, no-store`. Montants en pièces de cuivre, dates ISO 8601,
+  états calculés à l'heure de la requête.
+
+```json
+{
+  "source": "wow-altboard",
+  "format": 1,
+  "generatedAt": "2026-12-01T12:00:00.000Z",
+  "note": "Données des fichiers écrits par le jeu à la déconnexion ou au /reload : pas du temps réel. Montants en pièces de cuivre.",
+  "market": { "id": 1, "label": "PvE · WoW Forever", "lastDay": "2026-12-01" },
+  "craftTrackerSeenAt": "2026-12-01T11:30:00.000Z",
+  "cooldowns": [
+    {
+      "characterId": 1, "character": "Élodie Brisefer", "account": "Compte 11…#1", "realm": "Royaume",
+      "profession": "Alchimie", "cooldown": "Transmutation", "spellId": 17187,
+      "output": { "itemId": 12360, "name": "Barre d'arcanite", "quantity": 1 },
+      "state": "missing", "stateLabel": "Composants manquants",
+      "expiresAt": "2026-12-01T10:00:00.000Z", "observedAt": "2026-12-01T11:30:00.000Z", "cycleSeconds": null,
+      "reagents": [{ "itemId": 12359, "name": "Barre de thorium", "need": 1, "have": 0 }],
+      "costCopper": 630000, "saleCopper": 855000, "profitCopper": 225000, "profitPerDayCopper": null
+    }
+  ],
+  "plan": [{ "characterId": 1, "character": "Élodie Brisefer", "account": "Compte 11…#1", "realm": "Royaume", "profitCopper": 225000, "actions": [] }],
+  "shopping": { "lines": [], "totalCopper": 630000, "unpriced": 0 },
+  "recipes": [],
+  "leveling": []
+}
+```
+
+`state` : `ready`, `soon`, `cooldown`, `missing`, `estimated`, `stale`, `unknown` ou
+`not-learned` ([CRAFTTRACKER-DATA-MODEL § États](CRAFTTRACKER-DATA-MODEL.md)). `account` est le
+libellé masqué de l'écran, jamais l'empreinte d'un compte.
+
+Le site de production est derrière Cloudflare Access : un outil extérieur au réseau local doit
+passer par une exception d'Access pour `/api/read/*`, ou appeler l'adresse du réseau local. Cette
+exception n'est pas créée par le site.
+
 ## `GET /api/agent/zip` et `GET /api/agent`
 
 Session du tableau de bord requise (401 sinon). L'agent publié dans l'image à sa construction

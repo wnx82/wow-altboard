@@ -90,6 +90,8 @@ export type WeeklyFacts = {
   playedSeconds: number;
   sessions: number;
   goals: { character: string; label: string }[];
+  /** Cooldowns de métier lancés (Craft Tracker), datés du fichier qui les a révélés. */
+  cooldowns?: { uses: number; groups: { label: string; uses: number }[] };
 };
 
 const weekLabel = new Intl.DateTimeFormat("fr-BE", { day: "numeric", month: "long", timeZone: "UTC" });
@@ -105,6 +107,10 @@ export function weeklyEvent(facts: WeeklyFacts): NotificationEvent {
     `or : ${goldDelta >= 0 ? "+" : "−"}${formatMoney(Math.abs(goldDelta))} (total ${formatMoney(facts.goldEnd)})`,
     facts.sessions === 0 ? "aucune session de jeu" : `temps joué : ${formatDuration(facts.playedSeconds)} en ${facts.sessions} session${facts.sessions > 1 ? "s" : ""}`,
     facts.goals.length === 0 ? "aucun objectif atteint" : `objectifs atteints : ${facts.goals.map((goal) => `${goal.character} « ${goal.label} »`).join(", ")}`,
+    // Seulement quand Craft Tracker en a relevé : sans l'addon, le rapport reste celui d'avant.
+    ...(facts.cooldowns && facts.cooldowns.uses > 0
+      ? [`cooldowns de métier lancés : ${facts.cooldowns.uses} (${facts.cooldowns.groups.map((group) => `${group.label} ${group.uses}`).join(", ")})`]
+      : []),
   ];
   return {
     key: "weekly",

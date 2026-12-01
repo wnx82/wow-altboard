@@ -2,18 +2,21 @@ import { and, asc, eq, gt, inArray, isNotNull, isNull, lte, sql } from "drizzle-
 import type { Database, DatabaseOrTransaction } from "@/db/client";
 import * as t from "@/db/schema";
 import { weekOf } from "@/lib/dashboard/playtime";
-import { machineLabel } from "@/lib/dashboard/queries";
+import { listCharacters, machineLabel } from "@/lib/dashboard/queries";
 import { listAlerts, noticeAlerts, type AlertStatus } from "@/lib/economy/alerts";
 import { addDays } from "@/lib/economy/days";
 import { loadItemNames } from "@/lib/economy/item-names";
 import { itemLabel, listMarkets } from "@/lib/economy/load";
 import { itemHref } from "@/lib/economy/view";
-import { PLAYER_TIME_ZONE } from "@/lib/wow/format";
-import type { NotifyEventKey, NotifySettings } from "./config";
+import { loadCooldownBoard } from "@/lib/professions/board";
+import { DEFAULT_ENGINE_OPTIONS } from "@/lib/professions/engine";
+import { brusselsDay, PLAYER_TIME_ZONE } from "@/lib/wow/format";
+import { COOLDOWN_EVENTS, type NotifyEventKey, type NotifySettings } from "./config";
+import { cooldownDigest, cooldownNotifications } from "./cooldowns";
 import { goalEvent, levelEvent, priceEvent, serverEvent, silentEvent, silentMachines, weeklyEvent, type NotificationEvent, type WeeklyFacts } from "./events";
 
 // Ce qui s'est passé depuis le dernier passage : niveaux gagnés, objectifs atteints, serveur de jeu
-// revenu, PC muets, alertes de prix franchies, rapport de la semaine écoulée. L'état
+// revenu, PC muets, alertes de prix franchies, cooldowns de métier, rapport de la semaine écoulée. L'état
 // (notification_state, price_alerts.notified_at) avance à chaque passage, que l'événement soit
 // envoyé ou non : activer un événement plus tard n'annonce pas le passé. Au premier passage,
 // l'état prend les valeurs du moment et rien n'est annoncé.
@@ -40,6 +43,10 @@ type State = typeof t.notificationState.$inferSelect;
 export async function collectEvents(db: Database, settings: NotifySettings, wanted: ReadonlySet<NotifyEventKey>, now: Date): Promise<NotificationEvent[]> {
   // Statuts lus hors de la transaction (moteur de prix, cache) ; l'annonce, elle, y est décidée.
   const alerts = await listAlerts(db, { now });
+  // Cooldowns de métier : lus seulement si l'un de leurs événements est coché. Sinon leur état est
+  // effacé, et le premier passage après l'activation le relève sans rien annoncer du passé.
+  const cooldownsWanted = COOLDOWN_EVENTS.some((key) => wanted.has(key));
+  const board = cooldownsWanted ? await loadCooldownBoard(db, (await listCharacters(db)).filter((character) => !character.hidden), now) : null;
   const crossed = await db.transaction(async (tx) => {
     const [state] = await tx.select().from(t.notificationState).where(eq(t.notificationState.id, 1)).for("update");
     if (!state) {
@@ -90,12 +97,26 @@ export async function collectEvents(db: Database, settings: NotifySettings, want
     // Toujours retenues, même sans webhook : un seuil franchi avant l'activation n'est pas annoncé.
     const prices = await noticeAlerts(tx, alerts, now);
 
+    const soonSeconds = board?.options.soonSeconds ?? DEFAULT_ENGINE_OPTIONS.soonSeconds;
+    const cooldowns = board ? cooldownNotifications(board.rows, state.cooldownNotices, now, soonSeconds, wanted) : { events: [], notices: null };
+    events.push(...cooldowns.events);
+    const digest = cooldownDigest(board?.rows ?? [], now, soonSeconds, state.lastCooldownDigest, board !== null && wanted.has("cooldownDaily"));
+    if (digest.event) events.push(digest.event);
+
     const weekly = await weeklyReport(tx, state, wanted.has("weekly"), now);
     if (weekly.event) events.push(weekly.event);
 
     await tx
       .update(t.notificationState)
-      .set({ lastSnapshotId: levels.cursor, lastCheckId: server.cursor, silentMachines: silence.notified, lastWeeklyReport: weekly.week, updatedAt: now })
+      .set({
+        lastSnapshotId: levels.cursor,
+        lastCheckId: server.cursor,
+        silentMachines: silence.notified,
+        lastWeeklyReport: weekly.week,
+        cooldownNotices: cooldowns.notices,
+        lastCooldownDigest: digest.day,
+        updatedAt: now,
+      })
       .where(eq(t.notificationState.id, 1));
     return { events, prices: wanted.has("price") ? prices : [] };
   });
@@ -145,7 +166,16 @@ async function initialize(tx: DatabaseOrTransaction, settings: NotifySettings, n
   await tx.update(t.characterGoals).set({ notifiedAt: now }).where(and(isNotNull(t.characterGoals.achievedAt), isNull(t.characterGoals.notifiedAt)));
   await tx
     .insert(t.notificationState)
-    .values({ id: 1, lastSnapshotId: Number(snapshots.max ?? 0), lastCheckId: Number(checks.max ?? 0), silentMachines: notified, lastWeeklyReport: weekOf(now), updatedAt: now })
+    .values({
+      id: 1,
+      lastSnapshotId: Number(snapshots.max ?? 0),
+      lastCheckId: Number(checks.max ?? 0),
+      silentMachines: notified,
+      lastWeeklyReport: weekOf(now),
+      // Le premier résumé des cooldowns part demain matin ; leur état est relevé au passage suivant.
+      lastCooldownDigest: brusselsDay(now),
+      updatedAt: now,
+    })
     .onConflictDoNothing();
   console.log(JSON.stringify({ event: "notify.initialized" }));
 }
@@ -232,7 +262,7 @@ async function weeklyReport(tx: DatabaseOrTransaction, state: State, wanted: boo
 }
 
 export async function weeklyFacts(tx: DatabaseOrTransaction, week: string, start: Date, end: Date): Promise<WeeklyFacts> {
-  const [levels, gold, sessions, goals] = await Promise.all([
+  const [levels, gold, sessions, goals, cooldowns] = await Promise.all([
     tx.execute<{ name: string; from_level: number | null; to_level: number }>(sql`
       with last_end as (
         select distinct on (character_id) character_id, level from ${t.characterSnapshots}
@@ -267,6 +297,14 @@ export async function weeklyFacts(tx: DatabaseOrTransaction, week: string, start
       .innerJoin(t.characters, eq(t.characters.id, t.characterGoals.characterId))
       .where(sql`${t.characterGoals.achievedAt} >= ${start.toISOString()}::timestamptz and ${t.characterGoals.achievedAt} < ${end.toISOString()}::timestamptz`)
       .orderBy(asc(t.characterGoals.achievedAt)),
+    tx.execute<{ label: string; uses: number }>(sql`
+      select coalesce(nullif(g.label, ''), 'Sort ' || u.spell_id) as label, count(*)::int as uses
+      from ${t.cooldownUses} u
+      join ${t.cooldownSpells} s on s.spell_id = u.spell_id
+      left join ${t.cooldownGroups} g on g.id = s.group_id
+      where u.observed_at >= ${start.toISOString()}::timestamptz and u.observed_at < ${end.toISOString()}::timestamptz
+      group by 1
+      order by 2 desc, 1`),
   ]);
   return {
     week,
@@ -278,6 +316,7 @@ export async function weeklyFacts(tx: DatabaseOrTransaction, week: string, start
     playedSeconds: Number(sessions[0]?.seconds ?? 0),
     sessions: sessions[0]?.count ?? 0,
     goals,
+    cooldowns: { uses: cooldowns.rows.reduce((sum, row) => sum + Number(row.uses), 0), groups: cooldowns.rows.map((row) => ({ label: row.label, uses: Number(row.uses) })) },
   };
 }
 

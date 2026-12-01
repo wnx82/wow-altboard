@@ -56,6 +56,18 @@ export const agentTokens = pgTable("agent_tokens", {
   revokedAt: ts("revoked_at"),
 });
 
+// Jetons de lecture (Claude, n8n) : lecture seule des routes /api/read, distincts des jetons d'agent
+// (préfixe différent, table différente). Seul leur SHA-256 est stocké ; le jeton en clair n'est
+// affiché qu'à sa création.
+export const readTokens = pgTable("read_tokens", {
+  id: id(),
+  tokenHash: text("token_hash").notNull().unique(),
+  label: text("label").notNull(),
+  createdAt: createdAt(),
+  lastUsedAt: ts("last_used_at"),
+  revokedAt: ts("revoked_at"),
+});
+
 export const wowAccounts = pgTable("wow_accounts", {
   id: id(),
   // Empreinte stable du nom de dossier WTF\Account\<COMPTE> : identique sur tous les PC.
@@ -1698,6 +1710,11 @@ export const notificationState = pgTable(
     silentMachines: jsonb("silent_machines").$type<Record<string, string>>().notNull().default({}),
     // Lundi (AAAA-MM-JJ) de la semaine dont le rapport hebdomadaire a été traité.
     lastWeeklyReport: text("last_weekly_report"),
+    // Cooldowns de métier déjà annoncés : « personnage:groupe » → fin de recharge annoncée, par type.
+    // Null : pas encore relevés ; le passage suivant les prend tels quels, sans rien annoncer.
+    cooldownNotices: jsonb("cooldown_notices").$type<Record<string, { ready?: string; soon?: string; idle?: string }>>(),
+    // Jour (AAAA-MM-JJ, Bruxelles) du dernier résumé quotidien des cooldowns traité.
+    lastCooldownDigest: text("last_cooldown_digest"),
     updatedAt: updatedAt(),
   },
   (t) => [check("notification_state_single_row_check", sql`${t.id} = 1`)],

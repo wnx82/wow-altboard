@@ -138,6 +138,22 @@ La page **Serveurs** fait ouvrir au serveur web des connexions TCP sortantes
 | Journal et base | code d'erreur seulement (`ECONNREFUSED`), jamais le message, qui contient l'adresse |
 | Navigateur | n'ouvre aucune connexion vers les serveurs de jeu : la CSP reste à `connect-src 'self'` |
 
+## Lecture par jeton (Claude, n8n)
+
+`GET /api/read/professions` (site 0.41.0, [API](API.md#get-apireadprofessions)).
+
+| Mesure | Détail |
+|---|---|
+| Authentification | jeton `wabr_` + 256 bits aléatoires, en-tête `Authorization: Bearer`, ou session du tableau de bord |
+| Séparation | table (`read_tokens`) et préfixe distincts des jetons d'agent : un jeton d'agent ne lit rien, un jeton de lecture ne synchronise rien |
+| Stockage | SHA-256 du jeton uniquement ; le jeton en clair n'est affiché qu'à sa création ; dernier usage daté |
+| Droits | lecture seule d'un document : aucune écriture en base hors `last_used_at`, aucun paramètre libre hors `market` (entier validé) |
+| Révocation | immédiate, depuis **Paramètres → Accès en lecture** ; création et révocation demandent la session et sont journalisées (`read_token.created`, `read_token.revoked`, identifiant seul) |
+| Limitation de débit | 30 lectures / min par jeton ou par session ; 20 jetons refusés / 15 min par client |
+| Données | celles de la page Production : personnages, comptes sous leur libellé masqué, cooldowns, stocks utiles, prix. Ni empreinte de compte, ni jeton, ni adresse e-mail |
+| Journal | `read.professions` (identifiant du jeton ou de l'utilisateur, nombre de cooldowns), `read.auth.failed` ; jamais le jeton |
+| Exposition | derrière Cloudflare Access en production : aucune exception n'est créée par le site |
+
 ## Notifications (webhook sortant)
 
 Le serveur envoie des événements en `POST` à une adresse réglée dans **Paramètres**
@@ -149,7 +165,7 @@ Le serveur envoie des événements en `POST` à une adresse réglée dans **Para
 | Adresses privées admises | contrairement aux sondes des serveurs de jeu, une adresse du réseau local est acceptée : n8n y tourne. Le serveur ne fait que poster ; il ne renvoie au navigateur que le statut HTTP de l'essai, jamais le corps de la réponse, qui est abandonné sans être lu |
 | Jeton | facultatif, envoyé en `Authorization: Bearer`. Stocké **en clair** dans `app_settings` (il doit être renvoyé tel quel) ; jamais réaffiché, jamais journalisé, jamais dans l'export Excel |
 | Redirections | refusées : une redirection emporterait le jeton vers une autre adresse |
-| Données envoyées | noms des personnages et des PC, niveaux, objectifs, or, temps joué, état du serveur de jeu. Ni compte Battle.net, ni jeton d'agent, ni adresse e-mail |
+| Données envoyées | noms des personnages et des PC, niveaux, objectifs, or, temps joué, état du serveur de jeu, cooldowns de métier (personnage, royaume, libellé masqué du compte, état, bénéfice). Ni compte Battle.net, ni jeton d'agent, ni adresse e-mail |
 | Débit et durée | un passage par minute, envois un par un, 10 s au plus chacun, sans nouvel essai ; bouton **Envoyer un essai** : 5 essais par tranche de 5 min et par utilisateur ; l'action ne reçoit aucune adresse, elle n'utilise que celle enregistrée |
 | Journal | type d'événement, statut HTTP, durée, raison d'un échec ; ni l'adresse ni le jeton. Un changement de réglage n'est noté que par ce qui a changé (`replaced`, `kept`, `removed`) |
 | Navigateur | n'appelle jamais le webhook : la CSP reste à `connect-src 'self'` |

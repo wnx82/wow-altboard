@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { TokenForm } from "@/components/admin-forms";
 import { EconomySettingsForm, ItemNamesImportForm } from "@/components/economy-forms";
 import { NotifySettingsForm, NotifyTestForm } from "@/components/notify-forms";
 import { ResetCharactersForm, StatusSettingsForm } from "@/components/settings-forms";
@@ -9,26 +10,31 @@ import { todayInBrussels } from "@/lib/economy/days";
 import { importItemNamesAction, saveEconomySettingsAction } from "@/lib/economy/actions";
 import { catalogSummary } from "@/lib/economy/item-names";
 import { saveNotifySettingsAction, sendTestNotificationAction } from "@/lib/notify/actions";
+import { createReadTokenAction, revokeReadTokenAction } from "@/lib/read-token-actions";
+import { listReadTokens } from "@/lib/read-tokens";
 import { maskUrl, MAX_SILENT_DAYS, NOTIFY_EVENT_LABELS, NOTIFY_EVENTS, readNotifySettings } from "@/lib/notify/config";
 import { resetCharactersAction, saveStatusSettingsAction } from "@/lib/settings/actions";
 import { characterSummary } from "@/lib/settings/reset";
 import { readSettings } from "@/lib/settings/store";
 import { DEFAULT_LABEL, formatTarget, MAX_LABEL_LENGTH, MAX_TARGETS, type ServiceKey } from "@/lib/status/config";
 import { syncStatusRuntime } from "@/lib/status/runtime";
-import { formatDateTime, formatInteger } from "@/lib/wow/format";
+import { formatDateTime, formatInteger, formatRelative } from "@/lib/wow/format";
 
 export const metadata: Metadata = { title: "Paramètres" };
 
 export default async function SettingsPage() {
   await requireSession();
   const db = getDatabase();
-  const [{ config }, settings, summary, catalog, notify] = await Promise.all([
+  const now = new Date();
+  const [{ config }, settings, summary, catalog, notify, readTokens] = await Promise.all([
     syncStatusRuntime(),
     readSettings(db),
     characterSummary(db),
     catalogSummary(db),
     readNotifySettings(db),
+    listReadTokens(db),
   ]);
+  const readUrl = `${(process.env.WOW_APP_ORIGIN ?? "").replace(/\/$/, "")}${process.env.WOW_BASE_PATH ?? ""}/api/read/professions`;
   const lines = (service: ServiceKey) => config.targets[service].map(formatTarget).join("\n");
   const fromSite = config.fromSite.auth || config.fromSite.game;
 
@@ -80,6 +86,49 @@ export default async function SettingsPage() {
               <div className="mt-5 border-t border-line pt-4">
                 <NotifyTestForm action={sendTestNotificationAction} />
               </div>
+            )}
+          </div>
+        </section>
+
+        <section aria-label="Accès en lecture">
+          <SectionTitle aside={`${readTokens.filter((token) => !token.revokedAt).length} jeton${readTokens.filter((token) => !token.revokedAt).length > 1 ? "s" : ""} actif${readTokens.filter((token) => !token.revokedAt).length > 1 ? "s" : ""}`}>
+            Accès en lecture (Claude, n8n)
+          </SectionTitle>
+          <div className="panel p-5">
+            <p className="mb-4 text-sm text-muted">
+              Un jeton de lecture donne à un outil (un nœud HTTP de n8n, Claude, un script) les données de la page Production en JSON :
+              cooldowns, plan du jour, liste de courses, recettes, métiers à monter. Il ne lit que cela, n&apos;écrit rien, et ne sert pas à
+              synchroniser un PC. Débit limité à 30 lectures par minute.
+            </p>
+            <code className="mb-4 block overflow-x-auto whitespace-nowrap rounded-lg bg-ink/70 px-3 py-2 text-xs text-text">
+              GET {readUrl} · Authorization: Bearer wabr_…
+            </code>
+            <TokenForm action={createReadTokenAction} placeholder="Usage, par exemple n8n ou Claude" />
+            {readTokens.length > 0 && (
+              <ul className="mt-5 space-y-2 border-t border-line pt-4 text-sm">
+                {readTokens.map((token) => (
+                  <li key={token.id} className="flex flex-wrap items-center justify-between gap-2">
+                    <span>
+                      {token.label}
+                      <span className="ml-2 text-xs text-muted">
+                        créé {formatRelative(token.createdAt, now)} · {token.lastUsedAt ? `lu ${formatRelative(token.lastUsedAt, now)}` : "jamais utilisé"}
+                      </span>
+                    </span>
+                    {token.revokedAt ? (
+                      <span className="badge" data-tone="danger">
+                        Révoqué
+                      </span>
+                    ) : (
+                      <form action={revokeReadTokenAction}>
+                        <input type="hidden" name="id" value={token.id} />
+                        <button className="button" data-variant="danger" type="submit">
+                          Révoquer
+                        </button>
+                      </form>
+                    )}
+                  </li>
+                ))}
+              </ul>
             )}
           </div>
         </section>

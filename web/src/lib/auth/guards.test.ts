@@ -17,6 +17,7 @@ const PUBLIC_ROUTES = new Map([
   ["api/health/route.ts", "sonde de santé, sans donnée"],
   ["api/sync/route.ts", "agent : jeton d'agent, vérifié par handleSyncRequest"],
   ["api/sync/agent/route.ts", "mise à jour de l'agent : jeton d'agent, vérifié par handleAgentUpdateRequest"],
+  ["api/read/professions/route.ts", "lecture des métiers : jeton de lecture ou session, vérifiés par handleProfessionsRead (read-api.test.ts)"],
   ["app.webmanifest/route.ts", "manifeste de l'application installable, statique"],
 ]);
 /** Actions appelées sans session : se connecter, se déconnecter. */

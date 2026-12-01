@@ -4,6 +4,34 @@ Deux versions, chacune en SemVer : le **site** (`web/package.json`) et l'**agent
 (`agent/Directory.Build.props`, étiquette `agent-vX.Y.Z` pour une release). Le pied de page du
 tableau de bord affiche les deux. Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## Site 0.41.0 — non publié (branche `feature/professions-manager`)
+
+Troisième lot d'Allemano Professions Manager ([ROADMAP-PROFESSIONS](ROADMAP-PROFESSIONS.md),
+PROF-20 à PROF-23). Migration `0029` : une table et deux colonnes ajoutées, rien de modifié. Agent
+inchangé.
+
+### Ajouté
+
+- Notifications des cooldowns de métier par le webhook n8n existant
+  ([NOTIFICATIONS](docs/NOTIFICATIONS.md)) : `cooldown.ready` (disponible), `cooldown.soon`
+  (dans moins d'une heure), `cooldown.idle` (inutilisé depuis plus d'un jour), `cooldown.daily`
+  (résumé à 8 h). Une annonce par fin de recharge et par type, regroupée par passage ; l'état réel
+  est envoyé (disponibilité estimée, composants manquants), jamais des données obsolètes. **À
+  cocher soi-même** dans Paramètres : la mise à jour n'en envoie aucune d'elle-même.
+- Rapport hebdomadaire : ligne des cooldowns de métier lancés, quand Craft Tracker en a relevé.
+- `GET /api/read/professions` ([API](docs/API.md)) : cooldowns, plan du jour, liste de courses,
+  recettes et métiers à monter en JSON, pour n8n, Claude ou un script. Jetons de lecture `wabr_`
+  créés et révoqués dans **Paramètres → Accès en lecture**, distincts des jetons d'agent, débit
+  limité.
+- Page Production : exports Excel, JSON et CSV par vue (`GET /api/export/professions`).
+
+### Non fait
+
+- Récoltes (PROF-23) : aucune source ; il faudrait l'addon complémentaire (PROF-24).
+- Serveur MCP dédié : la route de lecture peut être appelée par un serveur MCP existant.
+- Exception Cloudflare Access pour `/api/read/*` : à créer en production si un outil hors du
+  réseau local doit lire.
+
 ## Site 0.40.0 — non publié (branche `feature/professions-manager`)
 
 Deuxième lot d'Allemano Professions Manager ([ROADMAP-PROFESSIONS](ROADMAP-PROFESSIONS.md),

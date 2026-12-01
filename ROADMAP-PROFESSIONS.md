@@ -54,8 +54,8 @@ installés ; aucun ne journalise les crafts). Proposition détaillée en PROF-24
 | Lot | Contenu | État |
 |---|---|---|
 | 1 | PROF-01 à PROF-12, PROF-25 et PROF-26 pour ce périmètre : cooldowns de bout en bout, accueil | Fait (commit local 79696c7) |
-| 2 | PROF-13 à PROF-19 : centre de production, rentabilité, liste de courses, statistiques | Fait (commit local) |
-| 3 | PROF-20 à PROF-23, PROF-27, PROF-28 : notifications, API, exports, récoltes, documentation, release | À faire |
+| 2 | PROF-13 à PROF-19 : centre de production, rentabilité, liste de courses, statistiques | Fait (commit local dc94637) |
+| 3 | PROF-20 à PROF-23, PROF-27, PROF-28 : notifications, API, exports, récoltes, documentation, release | Fait (commit local), sauf PROF-23 bloqué |
 | — | PROF-24 : addon complémentaire | Conditionnel, décision de l'utilisateur |
 
 ## Tableau de bord
@@ -81,15 +81,15 @@ installés ; aucun ne journalise les crafts). Proposition détaillée en PROF-24
 | PROF-17 | Calcul de rentabilité | P1 | M | Fait (lot 2) ; montée des métiers et amortissement non calculables |
 | PROF-18 | Liste de courses | P1 | M | Fait (lot 2) |
 | PROF-19 | Statistiques et historiques | P1 | L | Fait (lot 2) |
-| PROF-20 | Notifications n8n et Discord | P1 | M | À faire |
-| PROF-21 | Intégration MCP | P2 | M | À faire |
-| PROF-22 | Exports Excel, CSV et JSON | P2 | S | À faire |
+| PROF-20 | Notifications n8n et Discord | P1 | M | Fait (lot 3) ; Discord côté n8n |
+| PROF-21 | Intégration MCP | P2 | M | API de lecture faite (lot 3) ; pas de serveur MCP dédié |
+| PROF-22 | Exports Excel, CSV et JSON | P2 | S | Fait (lot 3) |
 | PROF-23 | Surveillance des métiers de récolte | P2 | L | Bloqué : aucune source (PROF-24) |
 | PROF-24 | Addon complémentaire si nécessaire | Conditionnel | L | Proposé, en attente de décision |
-| PROF-25 | Tests unitaires et intégration | P0 | M | Lots 1-2 faits (798 tests site, 338 agent) ; lot 3 à suivre |
-| PROF-26 | Audit de sécurité | P0 | S | Lots 1-2 faits ; à refaire pour les routes du lot 3 |
-| PROF-27 | Documentation utilisateur | P1 | S | Lots 1-2 faits |
-| PROF-28 | Validation finale et préparation de la release | P0 | S | Lots 1-2 validés localement ; push et déploiement en attente de votre accord |
+| PROF-25 | Tests unitaires et intégration | P0 | M | Lots 1-3 faits (816 tests site, 338 agent) |
+| PROF-26 | Audit de sécurité | P0 | S | Lots 1-3 faits |
+| PROF-27 | Documentation utilisateur | P1 | S | Lots 1-3 faits |
+| PROF-28 | Validation finale et préparation de la release | P0 | S | Lots 1-3 validés localement ; push et déploiement en attente de votre accord |
 
 ## Détail des tâches
 
@@ -154,7 +154,7 @@ installés ; aucun ne journalise les crafts). Proposition détaillée en PROF-24
 | gathering_events | — | Attend PROF-24 (aucune source) |
 | price_snapshots | `market_item_days`, `market_item_scans`, `naowh_price_days` | Existent |
 | import_batches | `cooldown_imports` (+ `sync_runs`) | Nouvelle |
-| notification_history | `notification_state` | Existe ; clés à ajouter en PROF-20 |
+| notification_history | `notification_state` | Existe ; `cooldown_notices` et `last_cooldown_digest` ajoutées en PROF-20 (migration `0029`) |
 
 - **Règle du projet respectée** : aucune colonne sans donnée réellement observée (`schema.ts`,
   ligne 24) ; d'où l'absence de tables de crafts réels et de récoltes tant qu'aucune source n'existe.
@@ -375,14 +375,77 @@ installés ; aucun ne journalise les crafts). Proposition détaillée en PROF-24
   utilisations relevées en un peu plus d'un cycle) : une utilisation relevée compte désormais
   toujours comme une occasion, test ajouté.
 
-### PROF-20 à PROF-23 (lot 3)
+### PROF-20 — Notifications n8n et Discord
 
-| ID | Description | Dépendances | Critères d'acceptation | Risques |
-|---|---|---|---|---|
-| PROF-20 | Événements `cooldown.ready`, `cooldown.soon`, `cooldown.idle`, résumé quotidien, hebdomadaire, via le webhook n8n existant (Discord côté n8n) | PROF-09 | Configurables, sans doublon (`notification_state`) | Un cooldown « prêt » déduit sur données anciennes : envoyer l'état réel (estimé/obsolète) |
-| PROF-21 | Lecture par Claude et n8n : jetons de lecture dédiés, routes JSON documentées | PROF-16 | Jeton haché, lecture seule, limité en débit | Exposition de données privées |
-| PROF-22 | Exports CSV, JSON, XLSX des cooldowns, de la production, de la liste de courses | PROF-16, 18 | Mêmes données que l'écran | — |
-| PROF-23 | Récoltes : minage, herboristerie, dépeçage, pêche | PROF-24 | Journal des récoltes | Aucune source aujourd'hui |
+- **Description** : événements des cooldowns de métier envoyés par le webhook n8n existant (n8n les
+  relaie vers Discord, un téléphone, etc.).
+- **Objectifs** : savoir sans ouvrir le site qu'un cooldown est disponible, le sera bientôt, ou
+  attend depuis plus d'un jour ; un résumé chaque matin ; les cooldowns de la semaine au rapport
+  hebdomadaire.
+- **Dépendances** : PROF-09. **Priorité** : P1. **Complexité** : M. **Statut** : fait (lot 3).
+- **Critères d'acceptation** : `cooldown.ready`, `cooldown.soon`, `cooldown.idle`,
+  `cooldown.daily` (8 h, heure de Bruxelles) et ligne des cooldowns dans `report.weekly` ;
+  configurables (quatre cases, **à cocher soi-même** : une mise à jour du site n'en envoie aucune
+  d'elle-même) ; une seule annonce par fin de recharge et par type (`notification_state.cooldown_notices`) ;
+  état réel envoyé (disponibilité estimée, composants manquants) ; données obsolètes ou état
+  inconnu jamais annoncés ; rien du passé annoncé à l'activation ; un seul événement par passage
+  et par type, qui liste les cooldowns concernés.
+- **Fichiers concernés** : `web/src/lib/notify/cooldowns.ts`, `web/src/lib/notify/collect.ts`,
+  `web/src/lib/notify/config.ts`, `web/src/lib/notify/events.ts`, `web/src/db/schema.ts`,
+  `web/drizzle/0029_read_tokens_cooldown_notices.sql`, `docs/NOTIFICATIONS.md`.
+- **Tests nécessaires** : annonces une seule fois, relance, état réel, décoché, premier passage,
+  résumé du matin, rapport hebdomadaire, passage complet sur la base de test.
+- **Risques identifiés** : données jamais en temps réel (fichier écrit à la déconnexion ou au
+  `/reload`) : « disponible » veut dire « la fin de recharge du dernier fichier est passée ». Trop
+  de notifications : regroupées par passage, à cocher soi-même.
+- **Résultats (lot 3, 2026-12-01)** : `cooldowns.test.ts` (7 tests, purs) et
+  `cooldowns-pass.test.ts` (4 tests sur la base de test, webhook simulé : rien ne sort du test).
+  Discord n'est pas branché par le site : c'est le rôle du workflow n8n. **Non vérifié** : envoi
+  réel vers n8n (aucun webhook de production déclenché, comme demandé).
+
+### PROF-21 — Intégration MCP
+
+- **Description** : lecture des métiers par Claude, n8n ou un script.
+- **Dépendances** : PROF-16. **Priorité** : P2. **Complexité** : M.
+- **Statut** : fait pour l'API de lecture (lot 3) ; pas de serveur MCP dédié.
+- **Critères d'acceptation** : jetons de lecture dédiés (`wabr_`, table `read_tokens`, distincts
+  des jetons d'agent), hachés, révocables depuis **Paramètres → Accès en lecture**, dernier usage
+  daté ; `GET /api/read/professions` en lecture seule ; débit limité (30 lectures par minute,
+  blocage après 20 jetons refusés en 15 minutes) ; documentée ([API](docs/API.md)).
+- **Fichiers concernés** : `web/src/lib/read-tokens.ts`, `web/src/lib/read-token-actions.ts`,
+  `web/src/lib/professions/read-api.ts`, `web/src/app/api/read/professions/route.ts`,
+  `web/src/app/(dashboard)/settings/page.tsx`, `web/src/lib/auth/guards.test.ts` (route déclarée
+  sans session, jeton vérifié par le gestionnaire).
+- **Risques identifiés** : exposition de données privées : jeton obligatoire, aucune empreinte de
+  compte dans la réponse. En production, le site est derrière Cloudflare Access : un outil hors du
+  réseau local demande une exception d'Access pour `/api/read/*`, à créer par vous (non faite).
+  Un serveur MCP (le Hub MCP, par exemple) peut appeler cette route ; non développé ici.
+- **Résultats (lot 3)** : `read-api.test.ts` (5 tests : jetons disjoints, document, refus, débit,
+  exports). QA : jeton créé puis révoqué depuis la page Paramètres, lecture par jeton `200`, sans
+  jeton `401`, jeton faux `401`, session `200`.
+
+### PROF-22 — Exports Excel, CSV et JSON
+
+- **Description** : exports de la page Production.
+- **Dépendances** : PROF-16, PROF-18. **Priorité** : P2. **Complexité** : S. **Statut** : fait (lot 3).
+- **Critères d'acceptation** : mêmes données que l'écran, au marché affiché ; Excel (Résumé,
+  Cooldowns, Plan du jour, Liste de courses, Recettes, Métiers à monter), CSV par vue (RFC 4180,
+  UTF-8 avec BOM, aucune formule interprétable), JSON (le document de l'API de lecture) ; session
+  requise.
+- **Fichiers concernés** : `web/src/lib/professions/export.ts`,
+  `web/src/app/api/export/professions/route.ts`, `web/src/app/(dashboard)/production/tabs.tsx`
+  (liens « Exporter »).
+- **Résultats (lot 3)** : `read-api.test.ts` (feuilles, vues, CSV hostile neutralisé, classeur
+  valide). QA : xlsx, json et csv `200` avec le bon nom de fichier ; format ou vue inconnus `400` ;
+  sans session `401`.
+
+### PROF-23 — Surveillance des métiers de récolte
+
+- **Description** : minage, herboristerie, dépeçage, pêche.
+- **Dépendances** : PROF-24. **Priorité** : P2. **Complexité** : L.
+- **Statut** : bloqué. Aucune source ne relève les récoltes : ni Craft Tracker, ni AltBoard, ni
+  Ledger. Il faudrait l'addon complémentaire (PROF-24), en attente de votre décision. Les rangs
+  des métiers de récolte apparaissent déjà dans la matrice et dans l'évolution des rangs.
 
 ### PROF-24 — Addon complémentaire (conditionnel)
 
@@ -416,6 +479,12 @@ installés ; aucun ne journalise les crafts). Proposition détaillée en PROF-24
   et statistiques sur la base de test après deux synchronisations (`center.test.ts`). Le document
   de synchronisation fictif est partagé (`test-document.ts`). Agent inchangé (338 tests du lot 1).
   Typecheck, lint et build de production réussis.
+- **Lot 3 (2026-12-01)** : 816 tests site, 0 échec : notifications des cooldowns (`cooldowns.test.ts`,
+  `cooldowns-pass.test.ts`), API de lecture et exports (`read-api.test.ts`), garde des routes
+  (`guards.test.ts` : la route de lecture est déclarée sans session, son jeton est vérifié par son
+  gestionnaire). Agent inchangé. Typecheck, lint et build de production réussis. Un premier passage
+  complet a vu échouer une fois « file d'attente : un envoi à la fois » (`sync.test.ts`, sensible au
+  minutage, non touché par ce lot) : vert seul deux fois, puis au passage complet suivant.
 - **Règle** : une simulation n'est jamais présentée comme un test en jeu ; les fixtures Craft
   Tracker sont déduites du code source tant qu'aucun fichier réel n'existe.
 
@@ -431,6 +500,14 @@ installés ; aucun ne journalise les crafts). Proposition détaillée en PROF-24
   (`AAAA-MM-JJ`, début avant fin, au plus trois ans, fin bornée à maintenant), marché (identifiant
   entier). Requêtes Drizzle paramétrées, sans SQL brut. Aucune donnée Battle.net nouvelle : les
   comptes restent affichés par leur libellé masqué.
+- **Lot 3** : `GET /api/read/professions` : jeton de lecture `wabr_` haché (table et préfixe
+  distincts des jetons d'agent, testé dans les deux sens), révocable, dernier usage daté, 30
+  lectures par minute, blocage après 20 jetons refusés en 15 minutes, aucune écriture hors
+  `last_used_at`, aucune empreinte de compte dans la réponse (testé). `GET
+  /api/export/professions` : session vérifiée par la route, format et vue validés (`400`), CSV
+  sans formule interprétable. Notifications : aucune nouvelle donnée sensible (personnage, royaume,
+  libellé masqué du compte, état, bénéfice) ; événements à cocher soi-même. Le seul SQL brut ajouté
+  (rapport hebdomadaire) ne reçoit que des dates. Détail : [SECURITY](docs/SECURITY.md).
 
 ### PROF-27 — Documentation utilisateur
 
@@ -438,13 +515,15 @@ installés ; aucun ne journalise les crafts). Proposition détaillée en PROF-24
   `docs/API.md`, `docs/DATABASE.md`, `docs/AGENT.md`, `docs/ARCHITECTURE.md`,
   `tests/fixtures/README.md`, `CHANGELOG.md` (site 0.39.0, agent 0.13.0, non publiés). Lot 2 :
   `docs/CRAFTTRACKER-DATA-MODEL.md` (production et statistiques), `docs/ARCHITECTURE.md`,
-  `CHANGELOG.md` (site 0.40.0, non publié).
+  `CHANGELOG.md` (site 0.40.0, non publié). Lot 3 : `docs/NOTIFICATIONS.md` (cooldowns),
+  `docs/API.md` (lecture et exports), `docs/SECURITY.md`, `docs/DATABASE.md` (migration `0029`),
+  `CHANGELOG.md` (site 0.41.0, non publié).
 
 ### PROF-28 — Validation finale et préparation de la release
 
-- **Statut** : lots 1 et 2 validés localement (build, tests, QA visuelle, revue du diff) et
+- **Statut** : lots 1 à 3 validés localement (build, tests, QA visuelle, revue du diff) et
   commités sur `feature/professions-manager`, sans push. Fusion, push et déploiement **seulement
-  après votre accord**. Ordre : déployer le site (0.40.0, qui contient 0.39.0), puis publier
+  après votre accord**. Ordre : déployer le site (0.41.0, qui contient 0.39.0 et 0.40.0), puis publier
   l'agent 0.13.0 (un site plus ancien refuse le format 10).
 
 ## Actions en jeu nécessaires

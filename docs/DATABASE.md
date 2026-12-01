@@ -38,6 +38,7 @@ Conventions : clés `bigint` générées, dates en `timestamptz`, argent en piè
 |---|---|---|
 | `machines` | `machine_uuid` | Un PC : UUID généré par l'agent, nom d'hôte (informatif), nom d'affichage, version de l'agent |
 | `agent_tokens` | `token_hash` | Jeton d'agent (SHA-256 seulement), libellé, machine liée, révocation |
+| `read_tokens` | `token_hash` | Jeton de lecture de `GET /api/read/professions` (SHA-256 seulement), libellé, dernier usage, révocation ; distinct des jetons d'agent (site 0.41.0) |
 | `wow_accounts` | `account_key` | Un compte : empreinte du nom de dossier, libellé masqué, nom complet du dossier (agent 0.6.0, sinon null), nom d'affichage |
 | `machine_accounts` | `(machine_id, account_id)` | Quel PC a vu quel compte : client, version d'addon, empreinte et date du fichier |
 | `account_addon_errors` | `id` | Une erreur Lua gardée par l'addon AltBoard (`AltBoardDB.errors`, dix au plus) sur un PC (`machine_id`) : heure, emplacement, message, version de l'addon (agent 0.11.0). La liste reçue d'un PC remplace la sienne ; une liste vide l'efface, un envoi sans liste n'y touche pas. Index sur `(account_id, occurred_at)` |
@@ -207,7 +208,7 @@ sans rien effacer.
 | Table | Contenu |
 |---|---|
 | `app_settings` | Réglages de la page **Paramètres**, sur une seule ligne (`id = 1`), créée à la première écriture. Adresses surveillées par service (vide : rien n'est surveillé ; absente : l'environnement du serveur s'applique) et libellé d'environnement ([SERVER-STATUS](SERVER-STATUS.md)) ; date limite et date de la dernière réinitialisation des personnages ; début de l'historique des prix et commission de l'hôtel des ventes ; webhook des notifications (adresse, jeton, événements, délai d'un PC muet) ; heure et jour de la remise à zéro des listes à cocher (null : 5 h, mercredi) |
-| `notification_state` | Où en sont les notifications, sur une seule ligne (`id = 1`), créée au premier passage : dernier relevé et dernier contrôle de serveur examinés, PC muets déjà signalés (`jsonb`), semaine du dernier rapport hebdomadaire ([NOTIFICATIONS](NOTIFICATIONS.md)) |
+| `notification_state` | Où en sont les notifications, sur une seule ligne (`id = 1`), créée au premier passage : dernier relevé et dernier contrôle de serveur examinés, PC muets déjà signalés (`jsonb`), semaine du dernier rapport hebdomadaire, cooldowns de métier déjà annoncés (`cooldown_notices`, `jsonb`, null tant qu'ils ne sont pas relevés) et jour du dernier résumé des cooldowns ([NOTIFICATIONS](NOTIFICATIONS.md)) |
 
 ### Accès au tableau de bord
 
@@ -414,6 +415,7 @@ Derrière PgBouncer, les migrations passent en connexion directe. Le suivi est t
 | `0026_resale_runs_errors` | `resale_portfolios`, `resale_positions`, `resale_auctions`, `resale_events`, `resale_deals`, `character_runs`, `account_addon_errors` et leurs index (ajouts seuls) |
 | `0027_naowh_market` | `naowh_houses`, `naowh_imports`, `naowh_prices`, `naowh_price_days`, `naowh_feed_houses`, `naowh_feed_prices` et leurs index (ajouts seuls) |
 | `0028_profession_cooldowns` | `cooldown_imports`, `cooldown_groups`, `cooldown_group_labels`, `cooldown_spells`, `character_cooldowns`, `cooldown_uses` et leurs index (ajouts seuls). Retour arrière : supprimer ces six tables, rien d'autre n'en dépend |
+| `0029_read_tokens_cooldown_notices` | `read_tokens` (jetons de lecture : empreinte, libellé, création, dernier usage, révocation), colonnes `notification_state.cooldown_notices` (jsonb, null : pas encore relevé) et `last_cooldown_digest` (ajouts seuls). Aucune ligne modifiée ni supprimée ; les événements de cooldowns ne sont pas ajoutés à `app_settings.notify_events` (à cocher soi-même). Retour arrière : supprimer la table et les deux colonnes |
 
 ## Checkpoint B
 

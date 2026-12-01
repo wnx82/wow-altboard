@@ -204,6 +204,13 @@
       "when": 1796143369899,
       "tag": "0028_profession_cooldowns",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796150374801,
+      "tag": "0029_read_tokens_cooldown_notices",
+      "breakpoints": true
     }
   ]
 }

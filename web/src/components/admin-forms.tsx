@@ -85,15 +85,15 @@ export function DeleteAccountForm({ id, label, reference, characters, action }: 
 
 type TokenAction = (previous: TokenState, formData: FormData) => Promise<TokenState>;
 
-/** Création d'un jeton d'agent. Le jeton n'est affiché qu'une fois, juste après sa création. */
-export function TokenForm({ action }: { action: TokenAction }) {
+/** Création d'un jeton (d'agent, ou de lecture). Le jeton n'est affiché qu'une fois, juste après sa création. */
+export function TokenForm({ action, placeholder = "Nom du PC, par exemple PC-Gaming" }: { action: TokenAction; placeholder?: string }) {
   const [state, formAction, pending] = useActionState(action, {});
   const [copied, setCopied] = useState(false);
 
   return (
     <div>
       <form action={formAction} className="flex flex-wrap items-center gap-2">
-        <input className="field min-w-48 flex-1" name="label" placeholder="Nom du PC, par exemple PC-Gaming" maxLength={60} required aria-label="Libellé du jeton" />
+        <input className="field min-w-48 flex-1" name="label" placeholder={placeholder} maxLength={60} required aria-label="Libellé du jeton" />
         <button className="button" data-variant="primary" type="submit" disabled={pending}>
           {pending ? "Création…" : "Créer un jeton"}
         </button>

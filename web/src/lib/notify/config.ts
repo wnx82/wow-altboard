@@ -5,8 +5,16 @@ import { appSettings } from "@/db/schema";
 // Réglages des notifications sortantes (page Paramètres) : webhook, jeton, événements envoyés et
 // délai au-delà duquel un PC muet est signalé. Rangés dans la ligne des réglages du site.
 
-export const NOTIFY_EVENTS = ["level", "goal", "server", "silent", "price", "weekly"] as const;
+export const NOTIFY_EVENTS = ["level", "goal", "server", "silent", "price", "weekly", "cooldownReady", "cooldownSoon", "cooldownIdle", "cooldownDaily"] as const;
 export type NotifyEventKey = (typeof NOTIFY_EVENTS)[number];
+
+/** Cooldowns de métier (Craft Tracker). */
+export const COOLDOWN_EVENTS = ["cooldownReady", "cooldownSoon", "cooldownIdle", "cooldownDaily"] as const satisfies readonly NotifyEventKey[];
+/**
+ * Événements à cocher soi-même : absents quand aucune liste n'a été enregistrée, pour qu'une mise à
+ * jour du site n'envoie pas d'elle-même des notifications de cooldowns, parfois nombreuses.
+ */
+export const OPT_IN_EVENTS: ReadonlySet<NotifyEventKey> = new Set(COOLDOWN_EVENTS);
 
 export const NOTIFY_EVENT_LABELS: Record<NotifyEventKey, string> = {
   level: "Niveau gagné",
@@ -15,6 +23,10 @@ export const NOTIFY_EVENT_LABELS: Record<NotifyEventKey, string> = {
   silent: "PC muet depuis plusieurs jours",
   price: "Alerte de prix déclenchée",
   weekly: "Rapport hebdomadaire (lundi matin)",
+  cooldownReady: "Cooldown de métier disponible",
+  cooldownSoon: "Cooldown de métier disponible dans moins d'une heure",
+  cooldownIdle: "Cooldown de métier inutilisé depuis plus d'un jour",
+  cooldownDaily: "Résumé quotidien des cooldowns de métier (8 h)",
 };
 
 export const DEFAULT_SILENT_DAYS = 3;
@@ -45,8 +57,9 @@ export async function readNotifySettings(db: DatabaseOrTransaction): Promise<Not
   return {
     url: row?.url ?? null,
     token: row?.token ?? null,
-    // Null : tous les événements ; une liste enregistrée ne garde que les clés connues.
-    events: row?.events == null ? [...NOTIFY_EVENTS] : NOTIFY_EVENTS.filter((key) => row.events!.includes(key)),
+    // Null : tous les événements, sauf ceux à cocher soi-même ; une liste enregistrée ne garde que les
+    // clés connues.
+    events: row?.events == null ? NOTIFY_EVENTS.filter((key) => !OPT_IN_EVENTS.has(key)) : NOTIFY_EVENTS.filter((key) => row.events!.includes(key)),
     silentDays: row?.silentDays ?? DEFAULT_SILENT_DAYS,
   };
 }

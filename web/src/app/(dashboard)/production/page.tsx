@@ -11,7 +11,7 @@ import { loadProductionCenter } from "@/lib/professions/center";
 import { STATE_LABELS, STATE_TONES, type CooldownState } from "@/lib/professions/engine";
 import type { ProductionAction } from "@/lib/professions/production";
 import { classKey, formatDateTime, formatDuration, formatInteger } from "@/lib/wow/format";
-import { ProductionTabs } from "./tabs";
+import { ExportLinks, ProductionTabs } from "./tabs";
 
 export const metadata: Metadata = { title: "Production" };
 
@@ -43,6 +43,7 @@ export default async function ProductionPage({ searchParams }: PageProps<"/produ
       </PageHeader>
       {economy && <MarketSelector path="/production" market={economy.market} markets={economy.markets} />}
       <ProductionTabs current="plan" query={query} />
+      <ExportLinks query={query} />
 
       <section aria-label="En bref" className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <StatTile label="Personnages à connecter" value={plans.length} tone={plans.length > 0 ? "ok" : undefined} />
