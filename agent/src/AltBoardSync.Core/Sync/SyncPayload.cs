@@ -66,6 +66,12 @@ public sealed record AccountPayload(
     public NaowhMarketPayload? NaowhMarket { get; init; }
 
     /// <summary>
+    /// Cooldowns de métier relevés par l'addon Craft Tracker du même compte (agent 0.13.0) ; absents
+    /// sans l'addon ou quand son fichier est illisible.
+    /// </summary>
+    public CraftTrackerPayload? CraftTracker { get; init; }
+
+    /// <summary>
     /// Dernières erreurs Lua de l'addon AltBoard (<c>AltBoardDB.errors</c>, agent 0.11.0). Liste vide
     /// quand l'addon n'en garde aucune, pour effacer celles déjà reçues ; absente quand le fichier
     /// n'a pas de liste d'erreurs.
@@ -209,6 +215,27 @@ public sealed record CharacterRecipesPayload(string Guid, IReadOnlyList<RecipePa
 public sealed record RecipePayload(int SpellId, int? SkillLine, int OutputItemId, int OutputQuantity, bool Cooldown, IReadOnlyList<ReagentPayload> Reagents);
 
 public sealed record ReagentPayload(int ItemId, int Quantity);
+
+/// <summary>
+/// CraftTracker.lua : cooldowns de métier par personnage (agent 0.13.0), triés par GUID. Envoyé dès que
+/// le fichier est lisible, même sans cooldown : le site sait alors que l'état du compte est frais.
+/// </summary>
+public sealed record CraftTrackerPayload(SourceFilePayload File, IReadOnlyList<CharacterCooldownsPayload> Characters)
+{
+    /// <summary>Version de l'addon (« ## Version: » de CraftTracker.toc), quand elle est lisible.</summary>
+    public string? AddonVersion { get; init; }
+}
+
+public sealed record CharacterCooldownsPayload(string Guid, IReadOnlyList<CooldownPayload> Cooldowns);
+
+/// <summary>
+/// Un cooldown : libellé de l'addon (localisé, partagé par les recettes au même cooldown), dernier sort
+/// vu, heure de fin à l'heure du serveur de jeu (secondes Unix), icône (identifiant de fichier).
+/// </summary>
+public sealed record CooldownPayload(string Label, int SpellId, long Expires)
+{
+    public int? Icon { get; init; }
+}
 
 /// <summary>NaowhForever.lua : prix de l'hôtel des ventes, par maison, triés par clé.</summary>
 public sealed record NaowhMarketPayload(SourceFilePayload File, IReadOnlyList<NaowhHousePayload> Houses);

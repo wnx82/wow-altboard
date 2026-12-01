@@ -8,6 +8,7 @@ import { canonicalHash } from "@/lib/hash";
 import { readSettings } from "@/lib/settings/store";
 import { applyAuctionator, applyRecipes, emptyEconomyCounters, type EconomyCounters } from "./economy";
 import { AGENT_NOTICE, AGENT_WARNING } from "./codes";
+import { applyCraftTracker, emptyCooldownCounters, type CooldownCounters } from "./cooldowns";
 import { blockColumns, identityColumns, replaceDetails } from "./character-details";
 import { chunks, fromUnix, uniqueBy } from "./helpers";
 import { applyBaganator } from "./inventory";
@@ -34,7 +35,8 @@ export type SyncResult = {
   charactersStale: number;
   snapshotsCreated: number;
   errors: { code: string; message: string }[];
-} & EconomyCounters;
+} & EconomyCounters &
+  CooldownCounters;
 
 export type SyncContext = { tokenId: number; requestId: string; now: Date } & SyncLockOptions;
 
@@ -197,6 +199,9 @@ export async function processSync(db: Database, document: SyncPayload, context: 
     const { charactersCutoffAt: cutoff } = await readSettings(tx);
     const counters = { created: 0, updated: 0, unchanged: 0, stale: 0, snapshots: 0, characters: 0 };
     const economy = emptyEconomyCounters();
+    const cooldowns = emptyCooldownCounters();
+    // Avertissements du serveur lui-même (données écartées à l'application), rangés avec ceux de l'agent.
+    const serverWarnings = new Map<string, string[]>();
     for (const account of payload.accounts) {
       const accountId = await applyAccount(tx, account, { machineId: machine.id, runId: run.id, now, cutoff }, counters);
       // Après les personnages : les recettes se rattachent à des personnages déjà connus.
@@ -210,6 +215,8 @@ export async function processSync(db: Database, document: SyncPayload, context: 
       economy.resaleEvents += resale.events;
       economy.resaleDeals += resale.deals;
       await applyAddonErrors(tx, account, { accountId, machineId: machine.id, now });
+      const cooldownWarnings = await applyCraftTracker(tx, account, { accountId, machineId: machine.id, runId: run.id, now }, cooldowns);
+      if (cooldownWarnings.length > 0) serverWarnings.set(account.accountKey, [...(serverWarnings.get(account.accountKey) ?? []), ...cooldownWarnings]);
     }
     if (payload.itemNames) economy.itemNamesStored = await storeClientNames(tx, payload.itemNames, now);
     if (payload.naowhFeeds) await applyNaowhFeeds(tx, payload.naowhFeeds, now, economy);
@@ -225,7 +232,7 @@ export async function processSync(db: Database, document: SyncPayload, context: 
     // Seuls les avertissements rendent la synchronisation partielle ; les informations sont gardées
     // à côté, sous leur propre code.
     const remarks = payload.accounts.flatMap((account) => {
-      const { warnings: kept, notices } = classifyRemarks(account.warnings, account.notices ?? []);
+      const { warnings: kept, notices } = classifyRemarks([...account.warnings, ...(serverWarnings.get(account.accountKey) ?? [])], account.notices ?? []);
       return [
         ...kept.map((message) => ({ syncRunId: run.id, accountKey: account.accountKey, code: AGENT_WARNING, message })),
         ...notices.map((message) => ({ syncRunId: run.id, accountKey: account.accountKey, code: AGENT_NOTICE, message })),
@@ -264,6 +271,7 @@ export async function processSync(db: Database, document: SyncPayload, context: 
       snapshotsCreated: counters.snapshots,
       errors: [],
       ...economy,
+      ...cooldowns,
     };
   });
 }

@@ -20,6 +20,7 @@ Aucun nom de dossier de compte réel n'y figure.
 | `naowh-market-small.lua` | écrit à la main sur le modèle d'un `NaowhForever.lua` réel (NaowhForever 1.5.1), `ahPrices` et `marketHistory` seulement : royaume fictif. Médianes à décimales, prix nul, clé d'objet non numérique, annonces non entières, heure de passage invalide, objet à médiane seule, jours passés en chaînes et jour en cours en tables avec un prix négatif, clé de jour invalide, maison sans camp, maison à l'historique seul nommée par le numéro du serveur |
 | `naowh-feed-small.lua` | écrit à la main sur le modèle du `Prices.lua` réel de NaowhForever_AuctionData : maisons fictives. Une maison concordant avec `naowh-market-small.lua` (25 objets à 1 % près), une vide, une Horde, une Blackwater avec un objet sans annonces et un prix de 10¹² pièces de cuivre, une au camp inconnu, une autre région |
 | `payloads/naowh-account.json` | document produit par l'agent 0.12.0 à partir de `account-four-characters.lua`, `naowh-market-small.lua` et `naowh-feed-small.lua` ; contrat du bloc `naowhMarket` et de `naowhFeeds` |
+| `crafttracker-fr.lua`, `crafttracker-en.lua` | écrits à la main d'après le code source de Craft Tracker 2.0.0 (aucun fichier réel n'était encore disponible) : client français et anglais, personnages et royaume fictifs. Cooldown partagé, entrées incomplètes, fin de recharge hors bornes, personnage sans cooldown, personnage inconnu d'AltBoard, valeur qui n'est pas une table. À confronter au premier `CraftTracker.lua` réel |
 
 ## Régénérer
 

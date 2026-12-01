@@ -645,7 +645,7 @@ public class EconomyPayloadTests
         Assert.Equal(Fixture.Bytes("auctionator-multi-day.lua").LongLength, payload.Auctionator.File.Size);
         Assert.Equal(37, payload.Recipes!.Characters.Single().Recipes.Count);
         // Les deux derniers champs, Baganator et EZAuctioneer, sont absents ici.
-        Assert.EndsWith($":{payload.Auctionator.File.Hash}:{payload.Recipes.File.Hash}:-:-", result.Fingerprint);
+        Assert.EndsWith($":{payload.Auctionator.File.Hash}:{payload.Recipes.File.Hash}:-:-:-", result.Fingerprint);
         Assert.StartsWith($"{PayloadBuilder.PayloadFormat}:", result.Fingerprint);
 
         using var json = JsonDocument.Parse(JsonSerializer.Serialize(payload, SyncJsonContext.Default.AccountPayload));
@@ -697,7 +697,7 @@ public class EconomyPayloadTests
         Assert.Equal(5, ez.Schema);
         Assert.Equal(Fixture.Bytes("ezauctioneer-small.lua").LongLength, ez.File.Size);
         Assert.Equal(3, ez.Markets.Single().Items.Count);
-        Assert.EndsWith($":-:{ez.File.Hash}", result.Fingerprint);
+        Assert.EndsWith($":-:{ez.File.Hash}:-", result.Fingerprint);
         Assert.Contains(payload.Warnings, w => w.StartsWith("EZAuctioneer : "));
 
         var text = JsonSerializer.Serialize(payload, SyncJsonContext.Default.AccountPayload);

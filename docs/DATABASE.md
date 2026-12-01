@@ -28,7 +28,7 @@
 - Variables `WOW_DATABASE_URL`, `WOW_DATABASE_URL_DIRECT`, `WOW_TEST_DATABASE_URL` : jamais de nom
   générique, qui pourrait exister dans l'environnement pour un autre projet.
 
-## Tables (70)
+## Tables (76)
 
 Conventions : clés `bigint` générées, dates en `timestamptz`, argent en pièces de cuivre.
 
@@ -141,6 +141,21 @@ rapprochées. Prix à l'unité, en pièces de cuivre, strictement positifs.
 | `naowh_feed_houses` | `id` ; unique `(flavor, region, blizzard_house_id)` | Une maison du flux de prix livré avec l'addon : client, région (1 Amériques, 3 Europe), identifiant de Blizzard, camp, heure des données de Blizzard (`feed_time`), empreinte du fichier, objets |
 | `naowh_feed_prices` | `(feed_house_id, item_id)` | Prix d'un objet dans la dernière version du flux : plus bas, médiane, annonces. Remplacés en bloc par une version plus récente |
 
+### Cooldowns de métier (Craft Tracker)
+
+Voir [CRAFTTRACKER-DATA-MODEL](CRAFTTRACKER-DATA-MODEL.md). Ajoutées par `0028_profession_cooldowns`.
+Les cooldowns partagés (toutes les transmutations, par exemple) sont des groupes appris des fichiers
+reçus, sans liste figée ni durée codée en dur. Heures en UTC.
+
+| Table | Clé | Contenu |
+|---|---|---|
+| `cooldown_imports` | `id` ; unique `(account_id, machine_id, file_hash)` | Un fichier `CraftTracker.lua` reçu : compte (supprimé avec lui), machine, synchronisation (null si purgée), empreinte et date du fichier, version de l'addon, personnages et cooldowns reçus, utilisations déduites. Un même fichier d'un même PC n'est importé qu'une fois |
+| `cooldown_groups` | `id` | Un cooldown partagé : libellé (le premier reçu), durée apprise en secondes (null tant qu'inconnue ; ne fait que croître, c'est un minimum) |
+| `cooldown_group_labels` | `label` | Libellé normalisé (casse, espaces) de l'addon, dans chaque langue de client, et son groupe |
+| `cooldown_spells` | `spell_id` | Sort vu en recharge, son groupe, son icône, première et dernière réception. Deux groupes qui se révèlent identiques (même sort sous deux libellés) sont fusionnés dans le plus ancien |
+| `character_cooldowns` | `(character_id, spell_id)` | Dernière fin de recharge connue d'un personnage pour un sort, heure du fichier qui l'a donnée, machine. Ne recule jamais, quel que soit le PC |
+| `cooldown_uses` | `id` ; unique `(character_id, spell_id, expires_at)` | Une utilisation déduite : nouvelle fin de recharge. Deux fins du même groupe à moins de 10 minutes (deux PC) ne font qu'une utilisation |
+
 ### Revente
 
 Portefeuille et affaires d'EZAuctioneer (agent 0.11.0), voir [RESALE](RESALE.md). Ajoutées par
@@ -226,6 +241,7 @@ synchronisations :
 | Marché | les `market_imports` du compte ; `market_item_latest.import_id` passe à null. Les prix de `market_item_days` restent : fusionnés jour par jour avec ceux des autres comptes, ils ne s'en séparent plus |
 | Scans | les `scan_imports` du compte (cascade). Les relevés de `market_item_scans` restent : un même relevé peut venir de plusieurs comptes |
 | Prix NaowhForever | les `naowh_imports` du compte (cascade). Les prix et les jours restent : déjà fusionnés avec ceux des autres comptes |
+| Cooldowns de métier | les `cooldown_imports` du compte (cascade) ; les états et utilisations des personnages du compte partent avec eux. Groupes et sorts restent : partagés entre comptes |
 | Revente | les portefeuilles du compte, avec positions, annonces et journal (cascade), et ses erreurs d'addon. Les affaires (`resale_deals`) restent : elles appartiennent au marché |
 | Liens | les lignes `machine_accounts` du compte, puis le compte lui-même |
 | Royaumes | un royaume resté sans personnage est supprimé |
@@ -328,6 +344,10 @@ Depuis le site 0.37.0 (migration `0026`) : `resale_events(portfolio_id, occurred
 Depuis le site 0.38.0 (migration `0027`) : `naowh_price_days(house_id, day)` pour l'historique
 d'une maison, `naowh_imports(account_id)` et `naowh_imports(sync_run_id)` pour la suppression d'un
 compte et la purge du journal.
+Depuis le site 0.39.0 (migration `0028`) : `cooldown_imports(account_id, file_modified_at)` pour la
+fraîcheur des données de chaque compte, `cooldown_spells(group_id)`,
+`cooldown_group_labels(group_id)`, `character_cooldowns(spell_id)`, `cooldown_uses(spell_id)` et
+`cooldown_uses(character_id, expires_at)`.
 
 ## Durée de conservation
 
@@ -393,6 +413,7 @@ Derrière PgBouncer, les migrations passent en connexion directe. Le suivi est t
 | `0025_price_alert_notices` | colonne `price_alerts.notified_at` (ajout seul). Les alertes existantes la reçoivent à l'heure de la migration : aucun seuil déjà franchi n'est annoncé. `price` ajouté à `app_settings.notify_events` quand une liste y est enregistrée. Aucune ligne supprimée |
 | `0026_resale_runs_errors` | `resale_portfolios`, `resale_positions`, `resale_auctions`, `resale_events`, `resale_deals`, `character_runs`, `account_addon_errors` et leurs index (ajouts seuls) |
 | `0027_naowh_market` | `naowh_houses`, `naowh_imports`, `naowh_prices`, `naowh_price_days`, `naowh_feed_houses`, `naowh_feed_prices` et leurs index (ajouts seuls) |
+| `0028_profession_cooldowns` | `cooldown_imports`, `cooldown_groups`, `cooldown_group_labels`, `cooldown_spells`, `character_cooldowns`, `cooldown_uses` et leurs index (ajouts seuls). Retour arrière : supprimer ces six tables, rien d'autre n'en dépend |
 
 ## Checkpoint B
 

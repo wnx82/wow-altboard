@@ -396,6 +396,31 @@ const recipes = z.strictObject({
     .max(200),
 });
 
+// Cooldowns de métier relevés par Craft Tracker (voir docs/CRAFTTRACKER-DATA-MODEL.md), envoyés depuis
+// l'agent 0.13.0. expires : fin de la recharge à l'heure du serveur de jeu, normalement dans le futur ;
+// une fin aberrante (au-delà de 30 jours) est écartée à l'application, sans refuser le document.
+const craftTracker = z.strictObject({
+  file: sourceFile,
+  addonVersion: text(40).optional(),
+  characters: z
+    .array(
+      z.strictObject({
+        guid: z.string().regex(/^[A-Za-z0-9-]{1,64}$/),
+        cooldowns: z
+          .array(
+            z.strictObject({
+              label: z.preprocess(shorten(80), text(80)),
+              spellId: positiveId,
+              expires: unixSeconds,
+              icon: positiveId.optional(),
+            }),
+          )
+          .max(50),
+      }),
+    )
+    .max(200),
+});
+
 // Prix de l'hôtel des ventes relevés par NaowhForever (voir docs/NAOWH-MARKET-DATA-MODEL.md), envoyés
 // depuis l'agent 0.12.0. Maison : « <royaume>-<camp> », le royaume étant le numéro du serveur quand le
 // jeu n'en donnait pas. Prix à l'unité, en pièces de cuivre ; heures en secondes Unix (serveur du jeu).
@@ -533,6 +558,8 @@ const account = z
     ezAuctioneer: ezAuctioneer.optional(),
     // Facultatif : un agent antérieur à 0.12.0 ne l'envoie pas.
     naowhMarket: naowhMarket.optional(),
+    // Facultatif : un agent antérieur à 0.13.0 ne l'envoie pas.
+    craftTracker: craftTracker.optional(),
     // Erreurs Lua gardées par l'addon AltBoard (AltBoardDB.errors, 10 au plus), envoyées depuis l'agent
     // 0.11.0. Une liste vide efface les précédentes ; absente (agent plus ancien), elles restent.
     addonErrors: z
@@ -589,6 +616,7 @@ export type ItemPayload = AccountPayload["items"][number];
 export type AuctionatorPayload = NonNullable<AccountPayload["auctionator"]>;
 export type MarketPayload = AuctionatorPayload["markets"][number];
 export type RecipesPayload = NonNullable<AccountPayload["recipes"]>;
+export type CraftTrackerPayload = NonNullable<AccountPayload["craftTracker"]>;
 export type EzAuctioneerPayload = NonNullable<AccountPayload["ezAuctioneer"]>;
 export type ScanMarketPayload = EzAuctioneerPayload["markets"][number];
 export type PortfolioPayload = NonNullable<EzAuctioneerPayload["portfolios"]>[number];

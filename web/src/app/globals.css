@@ -814,6 +814,16 @@ body {
   .badge[data-tone="warn"] { color: var(--warn); border-color: rgb(240 179 84 / 0.35); background: rgb(240 179 84 / 0.1); }
   .badge[data-tone="danger"] { color: var(--danger); border-color: rgb(240 98 95 / 0.35); background: rgb(240 98 95 / 0.1); }
   .badge[data-tone="gold"] { color: var(--gold); border-color: rgb(227 189 106 / 0.35); background: rgb(227 189 106 / 0.1); }
+  .badge[data-tone="info"] { color: var(--alliance); border-color: rgb(90 155 255 / 0.35); background: rgb(90 155 255 / 0.1); }
+  .badge[data-tone="muted"] { color: var(--muted); border-color: var(--line); background: rgb(255 255 255 / 0.03); }
+
+  /* Cooldowns de métier : un liseré de la couleur de l'état (vert, orange, bleu, rouge, gris). */
+  .cooldown-row > :first-child { box-shadow: inset 3px 0 0 var(--cooldown-tone, transparent); }
+  .cooldown-row[data-state="ok"] { --cooldown-tone: var(--ok); }
+  .cooldown-row[data-state="warn"] { --cooldown-tone: var(--warn); }
+  .cooldown-row[data-state="info"] { --cooldown-tone: var(--alliance); }
+  .cooldown-row[data-state="danger"] { --cooldown-tone: var(--danger); }
+  .cooldown-row[data-state="muted"] { --cooldown-tone: var(--faint); }
 
   /* Référence complète d'un compte (« 123456789#1 ») : badge doré, chiffres à chasse fixe. */
   .account-ref {

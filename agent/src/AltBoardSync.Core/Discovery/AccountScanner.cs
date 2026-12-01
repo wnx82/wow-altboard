@@ -17,6 +17,9 @@ public sealed record AccountSource(string AccountFolder, string Flavor, string F
 
     /// <summary>Fichier de l'addon EZAuctioneer du même compte, s'il existe (relevés de chaque scan de l'hôtel des ventes).</summary>
     public string? EzAuctioneerFilePath { get; init; }
+
+    /// <summary>Fichier de l'addon Craft Tracker du même compte, s'il existe (cooldowns de métier).</summary>
+    public string? CraftTrackerFilePath { get; init; }
 }
 
 /// <summary>
@@ -40,6 +43,8 @@ public static class AccountScanner
     public const string SyndicatorFile = "Syndicator.lua";
 
     public const string EzAuctioneerFile = "EZAuctioneer.lua";
+
+    public const string CraftTrackerFile = "CraftTracker.lua";
 
     private static string? Sibling(string accountPath, string fileName)
     {
@@ -70,6 +75,7 @@ public static class AccountScanner
                     RecipesFilePath = Sibling(accountPath, RecipesFile),
                     SyndicatorFilePath = Sibling(accountPath, SyndicatorFile),
                     EzAuctioneerFilePath = Sibling(accountPath, EzAuctioneerFile),
+                    CraftTrackerFilePath = Sibling(accountPath, CraftTrackerFile),
                 });
             }
         }
@@ -107,9 +113,12 @@ public static class AccountScanner
     private static bool HasAccounts(string flavorPath) => Directory.Exists(Path.Combine(flavorPath, "WTF", "Account"));
 
     /// <summary>Version de l'addon installé (ligne <c>## Version:</c> du .toc), absente du fichier de données.</summary>
-    public static string? ReadAddonVersion(string flavorPath)
+    public static string? ReadAddonVersion(string flavorPath) => ReadAddonVersion(flavorPath, "AltBoard");
+
+    /// <summary>Version d'un addon installé dans ce client (ligne <c>## Version:</c> de son .toc).</summary>
+    public static string? ReadAddonVersion(string flavorPath, string addon)
     {
-        var toc = Path.Combine(flavorPath, "Interface", "AddOns", "AltBoard", "AltBoard.toc");
+        var toc = Path.Combine(flavorPath, "Interface", "AddOns", addon, addon + ".toc");
         try
         {
             if (!File.Exists(toc)) return null;

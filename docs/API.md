@@ -313,13 +313,47 @@ par client, pour la région que désignent les scans Naowh des comptes du client
   d'une heure après l'heure du serveur fait refuser le document (422 `future_timestamp`).
 - Compatibilité : un serveur antérieur au site 0.38.0 refuse ces champs (schéma strict).
 
+### Cooldowns de métier Craft Tracker (facultatif)
+
+Bloc facultatif par compte, ajouté par l'agent 0.13.0 quand le compte a un fichier
+`CraftTracker.lua` (addon Craft Tracker) dont `CraftTrackerDB.chars` est lisible. Seuls les
+personnages qu'AltBoard connaît sur ce compte y figurent, désignés par leur GUID :
+
+```json
+"craftTracker": {
+  "file": { "hash": "<SHA-256>", "modifiedAt": "2026-12-01T11:00:00+00:00", "size": 812 },
+  "addonVersion": "2.0.0",
+  "characters": [
+    { "guid": "Player-9999-00000001",
+      "cooldowns": [{ "label": "Transmutation", "spellId": 17187, "expires": 1796150000, "icon": 136243 }] }
+  ]
+}
+```
+
+- `label` : libellé localisé du cooldown tel que l'addon le range (« Transmutation », « Transmute »),
+  80 caractères au plus ; `spellId` : dernier sort utilisé du groupe ; `expires` : fin de la recharge
+  en secondes Unix, horloge du serveur de jeu ; `icon` : fichier d'icône, facultatif.
+  `addonVersion` : version lue dans le TOC de l'addon, facultative. 200 personnages, 50 cooldowns
+  chacun au plus. Une autre forme fait refuser le document (422 `invalid_payload`). Format et sens des
+  champs : [CRAFTTRACKER-DATA-MODEL](CRAFTTRACKER-DATA-MODEL.md).
+- Un fichier déjà reçu de ce PC pour ce compte (même `hash`) n'est pas réimporté. Une fin de
+  recharge ne recule jamais : un fichier plus ancien, venu du même PC ou d'un autre, ne remplace pas
+  une fin plus tardive. Un GUID d'un autre compte est ignoré.
+- Une fin de recharge à plus de 30 jours de l'heure du serveur est ignorée, avec un avertissement
+  (« Craft Tracker : N fin(s) de recharge à plus de 30 jours, ignorée(s) ») qui rend la
+  synchronisation partielle.
+- La réponse ajoute `cooldownImports` (fichiers importés), `cooldownDuplicates` (fichiers déjà
+  reçus), `cooldownEntries` (cooldowns reçus) et `cooldownUses` (utilisations déduites).
+- Compatibilité : un serveur antérieur au site 0.39.0 refuse ce champ (schéma strict).
+
 Le schéma complet, avec ses bornes, est `web/src/lib/sync/schema.ts` ; son miroir côté agent est
 `agent/src/AltBoardSync.Core/Sync/SyncPayload.cs`. Le fichier
 `tests/fixtures/payloads/two-accounts.json`, produit par l'agent réel, sert de contrat aux tests de l'API ;
 `tests/fixtures/payloads/economy-account.json` fait de même pour les prix et les recettes, et
 `tests/fixtures/payloads/baganator-account.json` pour le courrier, les enchères et les banques de guilde,
 `tests/fixtures/payloads/ezauctioneer-account.json` pour les scans EZAuctioneer et
-`tests/fixtures/payloads/naowh-account.json` pour les prix NaowhForever.
+`tests/fixtures/payloads/naowh-account.json` pour les prix NaowhForever. Les cooldowns Craft Tracker
+sont ajoutés par les tests à `two-accounts.json` (`web/src/lib/sync/cooldowns.test.ts`).
 
 ### Réponse `200`
 

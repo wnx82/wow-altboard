@@ -5,7 +5,8 @@
 ```text
 ┌────────────────────────────── PC Windows (1 à n) ──────────────────────────────┐
 │  WTF\Account\<COMPTE>\SavedVariables\AltBoard.lua   (lecture seule)             │
-│    + AllemanoLedger.lua, Auctionator.lua, NaowhForever.lua, Syndicator.lua     │
+│    + AllemanoLedger.lua, Auctionator.lua, CraftTracker.lua, NaowhForever.lua,   │
+│      Syndicator.lua                                                             │
 │      (facultatifs)                                                              │
 │                         │                                                       │
 │  AltBoardSync.exe  ─ découverte ─ lecture stable ─ parser ─ normalisation       │
@@ -37,6 +38,7 @@ Trois notions sont strictement séparées, du fichier jusqu'à la base : **machi
 | `AltBoard/LedgerReader` | Temps de jeu et sessions d'Allemano Ledger ([LEDGER-DATA-MODEL](LEDGER-DATA-MODEL.md)) |
 | `Economy/AuctionatorReader`, `Lua/CborDecoder` | Prix d'Auctionator, sérialisés en CBOR dans une chaîne Lua ; décodage borné ([AUCTIONATOR-DATA-MODEL](AUCTIONATOR-DATA-MODEL.md)) |
 | `Economy/RecipeReader` | Recettes connues par personnage, relevées par NaowhForever ([PROFESSIONS-DATA-MODEL](PROFESSIONS-DATA-MODEL.md)) |
+| `Professions/CraftTrackerReader` | Cooldowns de métier relevés par Craft Tracker ; personnages rattachés par leur nom à ceux d'AltBoard du compte ([CRAFTTRACKER-DATA-MODEL](CRAFTTRACKER-DATA-MODEL.md)) |
 | `Inventory/SyndicatorReader` | Courrier, ventes en cours et banques de guilde relevés par Baganator ; personnages rattachés par leur nom dans `PayloadBuilder` ([BAGANATOR-DATA-MODEL](BAGANATOR-DATA-MODEL.md)) |
 | `Discovery/AccountScanner` | Trouve chaque `SavedVariables\AltBoard.lua` ; aucun nombre de comptes codé en dur |
 | `IO/StableFileReader` | Ne lit que si taille et date sont stables avant et après ; partage total, jamais d'écriture |
@@ -63,6 +65,7 @@ que le schéma du serveur. Toute décision métier (fraîcheur, historique) est 
 | `src/lib/status` | État des serveurs de jeu : sonde TCP, moniteur périodique, historique ([SERVER-STATUS](SERVER-STATUS.md)) |
 | `src/lib/settings` | Page **Paramètres** : réglages en base, validation des saisies, réinitialisation des personnages |
 | `src/lib/economy` | Import des prix et des recettes, moteur économique déterministe (prix, craft, farm, opportunités), faits structurés, assistant facultatif ([ECONOMY-ENGINE](ECONOMY-ENGINE.md)) |
+| `src/lib/professions` | Moteur des cooldowns de métier (états, cycles, projections, choix de la recette), chargement du tableau de l'accueil, filtres et tris recalculés dans le navigateur ; l'import est dans `src/lib/sync/cooldowns.ts` ([CRAFTTRACKER-DATA-MODEL](CRAFTTRACKER-DATA-MODEL.md)) |
 | `src/lib/wow` | Libellés et formats du jeu ; icônes (`icons.ts`) et illustrations de WoW Forever (`art.ts`) lues sur les CDN de Blizzard par l'optimiseur d'images, jamais copiées dans le dépôt |
 | `src/app` | Pages et routes, manifeste du site installable (`app.webmanifest`) ; `src/proxy.ts` pose la CSP et filtre les requêtes sans session |
 | `public/sw.js` | Service worker du site installable : rien en cache, page « Hors ligne » sans réseau. Inscrit, avec le bandeau qui propose l'installation sur téléphone, par `src/components/app-install.tsx` ; la page Application (`src/components/app-install-panel.tsx`) guide l'installation et affiche l'état lu sur l'appareil |

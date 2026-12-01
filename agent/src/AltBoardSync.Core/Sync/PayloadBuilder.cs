@@ -5,6 +5,7 @@ using AltBoardSync.Core.Economy;
 using AltBoardSync.Core.Inventory;
 using AltBoardSync.Core.IO;
 using AltBoardSync.Core.Lua;
+using AltBoardSync.Core.Professions;
 
 namespace AltBoardSync.Core.Sync;
 
@@ -47,9 +48,9 @@ public sealed class PayloadBuilder(StableFileReader reader)
     /// Baganator (0.8.0). 5 : informations à part des avertissements (0.9.0). 6 : scans d'EZAuctioneer (0.10.0).
     /// 7 : portefeuilles et bonnes affaires d'EZAuctioneer, erreurs d'AltBoard, runs d'Allemano Ledger (0.11.0).
     /// 8 : personnages et marchés d'EZAuctioneer au royaume vide, que l'agent écartait (0.11.1).
-    /// 9 : prix de l'hôtel des ventes de NaowhForever (0.12.0).
+    /// 9 : prix de l'hôtel des ventes de NaowhForever (0.12.0). 10 : cooldowns de métier de Craft Tracker (0.13.0).
     /// </summary>
-    public const string PayloadFormat = "9";
+    public const string PayloadFormat = "10";
 
     /// <summary>Lit un compte. Une erreur sur un compte n'empêche jamais la lecture des autres.</summary>
     public async Task<AccountReadResult> ReadAccountAsync(AccountSource source, CancellationToken cancellationToken = default)
@@ -66,6 +67,7 @@ public sealed class PayloadBuilder(StableFileReader reader)
             var notices = new List<string>();
             var (baganator, baganatorItems) = await ReadBaganatorAsync(source, characters, economyWarnings, notices, cancellationToken).ConfigureAwait(false);
             var ezAuctioneer = await ReadEzAuctioneerAsync(source, economyWarnings, cancellationToken).ConfigureAwait(false);
+            var craftTracker = await ReadCraftTrackerAsync(source, characters, economyWarnings, notices, cancellationToken).ConfigureAwait(false);
             var payload = new AccountPayload(
                 AccountKey.Compute(source.AccountFolder),
                 AccountKey.Hint(source.AccountFolder),
@@ -83,12 +85,13 @@ public sealed class PayloadBuilder(StableFileReader reader)
                 Baganator = baganator,
                 EzAuctioneer = ezAuctioneer,
                 NaowhMarket = naowhMarket,
+                CraftTracker = craftTracker,
                 AddonErrors = document.AddonErrors,
                 Notices = notices.Count > 0 ? PayloadLimits.Warnings(notices) : null,
             };
             return new AccountReadResult(source, payload, null)
             {
-                Fingerprint = $"{PayloadFormat}:{fileHash}:{ledgerHash ?? "-"}:{auctionator?.File.Hash ?? "-"}:{naowhHash ?? "-"}:{baganator?.File.Hash ?? "-"}:{ezAuctioneer?.File.Hash ?? "-"}",
+                Fingerprint = $"{PayloadFormat}:{fileHash}:{ledgerHash ?? "-"}:{auctionator?.File.Hash ?? "-"}:{naowhHash ?? "-"}:{baganator?.File.Hash ?? "-"}:{ezAuctioneer?.File.Hash ?? "-"}:{craftTracker?.File.Hash ?? "-"}",
             };
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or LuaParseException or AltBoardFormatException)
@@ -183,6 +186,32 @@ public sealed class PayloadBuilder(StableFileReader reader)
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or LuaParseException)
         {
             warnings.Add(Truncate($"EZAuctioneer illisible, scans, portefeuilles et bonnes affaires non transmis : {e.Message}"));
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Cooldowns de métier relevés par Craft Tracker, rattachés aux GUID d'AltBoard du même compte.
+    /// Source facultative, comme Auctionator. Envoyé dès que le fichier est lisible, même sans cooldown :
+    /// le site en tire la fraîcheur de l'état du compte.
+    /// </summary>
+    private async Task<CraftTrackerPayload?> ReadCraftTrackerAsync(
+        AccountSource source, IReadOnlyList<CharacterPayload> characters, List<string> warnings, List<string> notices, CancellationToken cancellationToken)
+    {
+        if (source.CraftTrackerFilePath is null) return null;
+        try
+        {
+            var snapshot = await reader.ReadAsync(source.CraftTrackerFilePath, cancellationToken).ConfigureAwait(false);
+            var tracked = CraftTrackerReader.Read(SavedVariablesParser.Parse(snapshot.Content), warnings);
+            if (tracked is null) return null;
+            return new CraftTrackerPayload(FileOf(snapshot), CraftTrackerReader.Attach(tracked, characters, notices))
+            {
+                AddonVersion = AccountScanner.ReadAddonVersion(source.FlavorPath, "CraftTracker"),
+            };
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or LuaParseException)
+        {
+            warnings.Add(Truncate($"Craft Tracker illisible, cooldowns de métier non transmis : {e.Message}"));
             return null;
         }
     }

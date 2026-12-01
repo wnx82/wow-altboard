@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { ArtBackdrop } from "@/components/art-backdrop";
 import { ChampionPodium } from "@/components/champion-podium";
+import { CooldownBoard, type ProfessionCount } from "@/components/cooldown-board";
 import { CharacterBrowser } from "@/components/character-browser";
 import { Confidence, ItemName, OwnedStock } from "@/components/economy";
 import { ServerStatusChips, ServerStatusTiles } from "@/components/server-status";
@@ -21,6 +22,7 @@ import { loadItemNames } from "@/lib/economy/item-names";
 import { itemLabel, itemQuality } from "@/lib/economy/load";
 import { KIND_LABELS } from "@/lib/economy/opportunities";
 import { latestOpportunities } from "@/lib/economy/runs";
+import { loadCooldownBoard } from "@/lib/professions/board";
 import { formatCopperShort, formatDay, itemHref } from "@/lib/economy/view";
 import { isConfigured } from "@/lib/status/config";
 import { syncStatusRuntime } from "@/lib/status/runtime";
@@ -51,7 +53,7 @@ export default async function CharactersPage() {
     listAlerts(db),
   ]);
   const triggered = alerts.filter((alert) => alert.triggered);
-  const [watchFacts, alertNames] = await Promise.all([
+  const [watchFacts, alertNames, cooldowns] = await Promise.all([
     loadWatchFacts(
       db,
       characters.map((character) => character.id),
@@ -61,6 +63,7 @@ export default async function CharactersPage() {
       db,
       triggered.map((alert) => alert.itemKey),
     ),
+    loadCooldownBoard(db, characters, now),
   ]);
   const watch = buildWatchList(characters, watchFacts, machines, now);
   const watchAlerts: WatchAlert[] = triggered.map((alert) => ({
@@ -85,6 +88,14 @@ export default async function CharactersPage() {
   const totalCopper = characters.reduce((total, character) => total + (character.moneyCopper ?? 0), 0);
   const professions = characters.reduce((total, character) => total + character.professions.length, 0);
   const distinctProfessions = new Set(characters.flatMap((character) => character.professions.map((profession) => profession.name))).size;
+  // Personnages par métier, tous métiers que le jeu donne (aucune liste figée), le plus pratiqué d'abord.
+  const professionCounts = new Map<number, ProfessionCount>();
+  for (const profession of characters.flatMap((character) => character.professions)) {
+    const entry = professionCounts.get(profession.skillLine) ?? { skillLine: profession.skillLine, name: profession.name, characters: 0 };
+    entry.characters++;
+    professionCounts.set(profession.skillLine, entry);
+  }
+  const byProfession = [...professionCounts.values()].sort((a, b) => b.characters - a.characters || a.name.localeCompare(b.name, "fr"));
   const featuredAccounts = new Set(characters.filter((character) => character.account.featured).map((character) => character.account.label));
   const hasEconomy = goldPoints.length > 1 || (opportunities !== null && opportunities.top.length > 0);
 
@@ -160,6 +171,8 @@ export default async function CharactersPage() {
       </div>
 
       <WatchListPanel list={watch} alerts={watchAlerts} />
+
+      {characters.length > 0 && <CooldownBoard board={cooldowns} now={now.toISOString()} professions={byProfession} />}
 
       <CharacterBrowser characters={characters} now={now.toISOString()} ranks={ranks} prefs={prefs} />
 

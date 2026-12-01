@@ -108,7 +108,7 @@ Le remplacement ne supprime pas l'ancien exécutable : il peut être effacé une
 | aucune, par double-clic | ouvre la fenêtre (comme `ui`) |
 | aucune, depuis un terminal | affiche l'aide |
 | `ui` | ouvre la fenêtre de l'agent ; celle de la surveillance en cours s'il y en a une |
-| `sync` | lit tous les `AltBoard.lua` (et les `AllemanoLedger.lua`, `Auctionator.lua`, `EZAuctioneer.lua`, `NaowhForever.lua`, `Syndicator.lua` voisins) et envoie le document |
+| `sync` | lit tous les `AltBoard.lua` (et les `AllemanoLedger.lua`, `Auctionator.lua`, `CraftTracker.lua`, `EZAuctioneer.lua`, `NaowhForever.lua`, `Syndicator.lua` voisins) et envoie le document |
 | `watch` | synchronise à chaque écriture du jeu, jusqu'à l'arrêt |
 | `autostart` / `autostart on` / `autostart off` | affiche, active ou désactive le lancement de `watch` à l'ouverture de session ; `on` le lance aussi tout de suite, `off` arrête celui qui tourne |
 | `scan` | lit et affiche, **sans rien envoyer** (équivaut à `sync --dry-run`) |
@@ -256,6 +256,17 @@ comme les noms d'objets. `scan` en affiche le résumé :
 
 Pour des prix à jour : scan à l'hôtel des ventes avec Auctionator, EZAuctioneer ou NaowhForever,
 `/reload`, puis synchroniser.
+
+Depuis 0.13.0 (format `10`), `CraftTracker.lua` (addon Craft Tracker 2.0.0) apporte les
+**cooldowns de métier** en cours : transmutations, étoffes, et tout autre recharge d'au moins deux
+heures que l'addon relève, sans liste figée ([CRAFTTRACKER-DATA-MODEL](CRAFTTRACKER-DATA-MODEL.md)).
+L'addon range ses personnages par nom (`"<Nom> - <Royaume>"`) : l'agent les rattache à ceux
+d'AltBoard du même compte, par le nom complet puis par le prénom, royaume à l'appui. Un nom
+inconnu ou porté par plusieurs personnages n'est pas transmis, avec une information (« Craft
+Tracker : 1 personnage absent d'AltBoard sur ce compte… ») qui ne rend pas la synchronisation
+partielle. Un format inconnu ou un fichier illisible donne un avertissement, sans bloquer le reste.
+La version de l'addon est lue dans son TOC. Le fichier n'est écrit par le jeu qu'à la
+déconnexion ou au `/reload` : les cooldowns ne sont jamais du temps réel.
 `scan --out <fichier>` montre ce qui serait envoyé, prix et recettes compris.
 
 ## Lecture pendant que le jeu écrit
@@ -295,7 +306,7 @@ ne s'ouvre que sur demande. Un double-clic sur l'exécutable lance la même surv
 ouverte.
 
 ```text
-AltBoard.lua, AllemanoLedger.lua, Auctionator.lua, EZAuctioneer.lua, NaowhForever.lua ou Syndicator.lua modifié (taille ou date relevées toutes les 3 s)
+AltBoard.lua, AllemanoLedger.lua, Auctionator.lua, CraftTracker.lua, EZAuctioneer.lua, NaowhForever.lua ou Syndicator.lua modifié (taille ou date relevées toutes les 3 s)
         ↓
 anti-rebond : attendre 5 s sans nouvel événement (le jeu écrit en plusieurs fois)
         ↓

@@ -4,6 +4,46 @@ Deux versions, chacune en SemVer : le **site** (`web/package.json`) et l'**agent
 (`agent/Directory.Build.props`, étiquette `agent-vX.Y.Z` pour une release). Le pied de page du
 tableau de bord affiche les deux. Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## Site 0.39.0 — non publié (branche `feature/professions-manager`)
+
+Premier lot d'Allemano Professions Manager ([ROADMAP-PROFESSIONS](ROADMAP-PROFESSIONS.md)) : les
+cooldowns de métier relevés par l'addon Craft Tracker, pour l'agent 0.13.0. Migration `0028` :
+six tables ajoutées, rien de modifié.
+
+### Ajouté
+
+- `POST /api/sync` accepte le bloc `craftTracker` d'un compte : la fin de recharge de chaque
+  cooldown de métier en cours, par personnage
+  ([CRAFTTRACKER-DATA-MODEL](docs/CRAFTTRACKER-DATA-MODEL.md)). Les cooldowns partagés (toutes les
+  transmutations) sont des groupes appris des libellés et des sorts reçus, en français comme en
+  anglais, sans liste ni durée codées en dur. Une fin de recharge ne recule jamais, quel que soit le
+  PC ; un même fichier n'est importé qu'une fois ; chaque nouvelle fin compte une utilisation, une
+  seule pour deux PC. La réponse ajoute `cooldownImports`, `cooldownDuplicates`, `cooldownEntries`
+  et `cooldownUses`.
+- Accueil : **centre de contrôle des métiers**. Une ligne par personnage et par cooldown partagé :
+  état (disponible, en recharge, bientôt disponible, disponibilité estimée, composants manquants,
+  données obsolètes, état inconnu), compte à rebours à la seconde, fin de recharge à l'heure de
+  Bruxelles, composants en stock sur le personnage, coût, vente nette et bénéfice au prix du marché.
+  Compteurs recalculés en continu, filtres (personnage, compte, serveur, métier, cooldown,
+  disponibilité, rentabilité) et tris ; disponibles d'abord. Une recette à cooldown connue mais
+  jamais vue en recharge reste « état inconnu », jamais « disponible ». Personnages par métier, sans
+  liste figée.
+- Bénéfice par jour et potentiel sur 7 et 30 jours au rythme le plus soutenu déjà observé (deux
+  utilisations d'un même personnage) : la durée tirée d'un fichier n'est qu'un minimum et
+  gonflerait le calcul.
+
+## Agent 0.13.0 — non publié (branche `feature/professions-manager`)
+
+À installer une fois le site 0.39.0 déployé : un site plus ancien refuse le document.
+
+### Ajouté
+
+- Lecture de `CraftTracker.lua` (addon Craft Tracker 2.0.0), sans jamais exécuter le fichier :
+  cooldowns en cours de chaque personnage, rattachés par leur nom à ceux d'AltBoard du même compte.
+  Document au format 10 ; `watch` surveille aussi ce fichier. Un personnage inconnu ou ambigu n'est
+  pas transmis (information) ; un format inconnu ou un fichier illisible donne un avertissement, sans
+  bloquer la synchronisation. Version de l'addon lue dans son TOC.
+
 ## Site 0.38.0 — 2026-11-28
 
 Pour les prix NaowhForever de l'agent 0.12.0. Migration `0027` : six tables ajoutées, rien de

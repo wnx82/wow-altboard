@@ -1231,6 +1231,126 @@ export const characterRecipeSources = pgTable("character_recipe_sources", {
 });
 
 // ---------------------------------------------------------------------------
+// Cooldowns de métier relevés par l'addon Craft Tracker (voir docs/CRAFTTRACKER-DATA-MODEL.md)
+// ---------------------------------------------------------------------------
+
+// Un fichier CraftTracker.lua reçu d'un PC pour un compte. Le même fichier reçu de nouveau ne change
+// rien (unicité) ; la date d'écriture la plus récente d'un compte dit si son état est frais.
+export const cooldownImports = pgTable(
+  "cooldown_imports",
+  {
+    id: id(),
+    accountId: bigint("account_id", { mode: "number" })
+      .notNull()
+      .references(() => wowAccounts.id, { onDelete: "cascade" }),
+    machineId: bigint("machine_id", { mode: "number" })
+      .notNull()
+      .references(() => machines.id),
+    syncRunId: bigint("sync_run_id", { mode: "number" }).references(() => syncRuns.id, { onDelete: "set null" }),
+    fileHash: text("file_hash").notNull(),
+    fileModifiedAt: ts("file_modified_at").notNull(),
+    addonVersion: text("addon_version"),
+    charactersCount: integer("characters_count").notNull(),
+    cooldownsCount: integer("cooldowns_count").notNull(),
+    usesCreated: integer("uses_created").notNull(),
+    receivedAt: ts("received_at").notNull().defaultNow(),
+  },
+  (t) => [
+    unique("cooldown_imports_account_machine_file_key").on(t.accountId, t.machineId, t.fileHash),
+    index("cooldown_imports_account_modified_idx").on(t.accountId, t.fileModifiedAt),
+  ],
+);
+
+// Un cooldown partagé : toutes les recettes qui le déclenchent (les transmutations, par exemple).
+// label : libellé affiché, le dernier relevé. duration_seconds : borne basse apprise de la durée (plus
+// grand écart entre une fin de recharge et l'écriture du fichier qui la contient) ; null tant
+// qu'aucune recharge n'a été vue avant sa fin.
+export const cooldownGroups = pgTable(
+  "cooldown_groups",
+  {
+    id: id(),
+    label: text("label").notNull(),
+    durationSeconds: integer("duration_seconds"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [check("cooldown_groups_duration_check", sql`${t.durationSeconds} is null or ${t.durationSeconds} > 0`)],
+);
+
+// Libellés de Craft Tracker qui désignent un groupe, normalisés (minuscules, espaces retirés) : un par
+// langue de client (« transmutation », « transmute »).
+export const cooldownGroupLabels = pgTable(
+  "cooldown_group_labels",
+  {
+    label: text("label").primaryKey(),
+    groupId: bigint("group_id", { mode: "number" })
+      .notNull()
+      .references(() => cooldownGroups.id, { onDelete: "cascade" }),
+  },
+  (t) => [index("cooldown_group_labels_group_idx").on(t.groupId)],
+);
+
+// Sorts vus en recharge, chacun dans son groupe. icon : identifiant de fichier de l'icône du sort.
+export const cooldownSpells = pgTable(
+  "cooldown_spells",
+  {
+    spellId: integer("spell_id").primaryKey(),
+    groupId: bigint("group_id", { mode: "number" })
+      .notNull()
+      .references(() => cooldownGroups.id),
+    icon: integer("icon"),
+    firstSeenAt: ts("first_seen_at").notNull().defaultNow(),
+    lastSeenAt: ts("last_seen_at").notNull().defaultNow(),
+  },
+  (t) => [index("cooldown_spells_group_idx").on(t.groupId)],
+);
+
+// Dernière fin de recharge connue d'un personnage pour un sort : la plus tardive de tous les fichiers
+// reçus (une utilisation plus récente donne toujours une fin plus tardive). observed_at : écriture du
+// fichier qui l'a donnée ; machine_id : PC qui l'a envoyé.
+export const characterCooldowns = pgTable(
+  "character_cooldowns",
+  {
+    characterId: characterId(),
+    spellId: integer("spell_id")
+      .notNull()
+      .references(() => cooldownSpells.spellId),
+    expiresAt: ts("expires_at").notNull(),
+    observedAt: ts("observed_at").notNull(),
+    machineId: bigint("machine_id", { mode: "number" })
+      .notNull()
+      .references(() => machines.id),
+    updatedAt: updatedAt(),
+  },
+  (t) => [primaryKey({ columns: [t.characterId, t.spellId] }), index("character_cooldowns_spell_idx").on(t.spellId)],
+);
+
+// Utilisations déduites : une par fin de recharge distincte d'un groupe pour un personnage, à dix
+// minutes près (deux relevés d'une même utilisation diffèrent d'une seconde ou deux). Le craft a eu
+// lieu une durée de recharge avant expires_at.
+export const cooldownUses = pgTable(
+  "cooldown_uses",
+  {
+    id: id(),
+    characterId: characterId(),
+    spellId: integer("spell_id")
+      .notNull()
+      .references(() => cooldownSpells.spellId),
+    expiresAt: ts("expires_at").notNull(),
+    observedAt: ts("observed_at").notNull(),
+    machineId: bigint("machine_id", { mode: "number" })
+      .notNull()
+      .references(() => machines.id),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("cooldown_uses_character_spell_expires_key").on(t.characterId, t.spellId, t.expiresAt),
+    index("cooldown_uses_character_expires_idx").on(t.characterId, t.expiresAt),
+    index("cooldown_uses_spell_idx").on(t.spellId),
+  ],
+);
+
+// ---------------------------------------------------------------------------
 // Sessions de farm : inventaire relevé au début et à la fin, valorisé au marché
 // ---------------------------------------------------------------------------
 
