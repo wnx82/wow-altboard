@@ -4,7 +4,7 @@ Deux versions, chacune en SemVer : le **site** (`web/package.json`) et l'**agent
 (`agent/Directory.Build.props`, étiquette `agent-vX.Y.Z` pour une release). Le pied de page du
 tableau de bord affiche les deux. Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
-## Site 0.41.0 — non publié (branche `feature/professions-manager`)
+## Site 0.41.0 — 2026-12-01
 
 Troisième lot d'Allemano Professions Manager ([ROADMAP-PROFESSIONS](ROADMAP-PROFESSIONS.md),
 PROF-20 à PROF-23). Migration `0029` : une table et deux colonnes ajoutées, rien de modifié. Agent
@@ -27,12 +27,13 @@ inchangé.
 
 ### Non fait
 
-- Récoltes (PROF-23) : aucune source ; il faudrait l'addon complémentaire (PROF-24).
+- Récoltes (PROF-23) : abandonné. Craft Tracker ne les relève pas et aucun addon complémentaire
+  ne sera créé (PROF-24).
 - Serveur MCP dédié : la route de lecture peut être appelée par un serveur MCP existant.
 - Exception Cloudflare Access pour `/api/read/*` : à créer en production si un outil hors du
   réseau local doit lire.
 
-## Site 0.40.0 — non publié (branche `feature/professions-manager`)
+## Site 0.40.0 — 2026-12-01
 
 Deuxième lot d'Allemano Professions Manager ([ROADMAP-PROFESSIONS](ROADMAP-PROFESSIONS.md),
 PROF-13 à PROF-19). Aucune migration, aucune route d'API, aucun changement de l'agent.
@@ -62,7 +63,7 @@ PROF-13 à PROF-19). Aucune migration, aucune route d'API, aucun changement de l
 - Bénéfice réellement réalisé : seules les ventes relevées sont connues, sans preuve qu'elles
   viennent d'un craft.
 
-## Site 0.39.0 — non publié (branche `feature/professions-manager`)
+## Site 0.39.0 — 2026-12-01
 
 Premier lot d'Allemano Professions Manager ([ROADMAP-PROFESSIONS](ROADMAP-PROFESSIONS.md)) : les
 cooldowns de métier relevés par l'addon Craft Tracker, pour l'agent 0.13.0. Migration `0028` :
@@ -90,7 +91,7 @@ six tables ajoutées, rien de modifié.
   utilisations d'un même personnage) : la durée tirée d'un fichier n'est qu'un minimum et
   gonflerait le calcul.
 
-## Agent 0.13.0 — non publié (branche `feature/professions-manager`)
+## Agent 0.13.0 — 2026-12-01
 
 À installer une fois le site 0.39.0 déployé : un site plus ancien refuse le document.
 

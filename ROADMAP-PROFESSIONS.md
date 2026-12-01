@@ -3,7 +3,7 @@
 Module de surveillance des métiers de WoW Forever : cooldowns de production, recettes, composants,
 rentabilité et production quotidienne, intégré au site (`web/`) et à l'agent Windows (`agent/`).
 
-- Branche : `feature/professions-manager` (aucun push ni déploiement sans accord explicite).
+- Branche : `feature/professions-manager`, fusionnée dans `main` et déployée le 2026-12-01.
 - Début : 2026-12-01. Site 0.38.0 → 0.39.0, agent 0.12.0 → 0.13.0 (lot 1).
 - Audit détaillé de Craft Tracker : [docs/CRAFTTRACKER-DATA-MODEL.md](docs/CRAFTTRACKER-DATA-MODEL.md).
 
@@ -38,25 +38,26 @@ l'heure de fin donnée par le serveur de jeu (`GetServerTime`), donc valable mê
 | L3 | Clé de cooldown = libellé **localisé** (« Transmutation » / « Transmute ») | Regroupement dépendant de la langue | Regroupement appris : libellés et sorts reliés (`cooldown_groups`, `cooldown_group_labels`, `cooldown_spells`), indépendant de la langue |
 | L4 | Durée du cooldown non enregistrée (seulement l'heure de fin) | Projections 7 et 30 jours impossibles directement | Durée apprise : borne basse `max(fin − écriture du fichier)` ; projections marquées « estimation » |
 | L5 | Aucun horodatage d'observation | Fraîcheur inconnue | Date d'écriture du fichier + `lastSeen` d'AltBoard pour détecter un personnage joué depuis |
-| L6 | Seuls les cooldowns ≥ 2 h, détectés pendant que la fenêtre de métier est ouverte (ou recette vue dans cette fenêtre) | Le tamis à sel (objet, hors fenêtre de métier) n'est probablement pas relevé | Vérification en jeu demandée (voir PROF-11) ; sinon addon complémentaire |
+| L6 | Seuls les cooldowns ≥ 2 h, détectés pendant que la fenêtre de métier est ouverte (ou recette vue dans cette fenêtre) | Le tamis à sel (objet, hors fenêtre de métier) n'est probablement pas relevé | Vérification en jeu demandée (voir PROF-11) ; sinon non couvert |
 | L7 | Pas de recettes, de composants, de rangs de métier, de récoltes | — | Déjà couverts par AltBoard et NaowhForever, sauf les récoltes |
-| L8 | Pas de spécialisation de métier (transmutation, armurerie, gnome/gobelin…) | — | Addon complémentaire |
+| L8 | Pas de spécialisation de métier (transmutation, armurerie, gnome/gobelin…) | — | Non couvert |
 
-### Addon complémentaire (PROF-24)
+### Pas d'addon complémentaire (PROF-24 abandonné)
 
-Indispensable seulement pour : historique réel des crafts (quantités, composants consommés, crafts
-annulés), historique des récoltes, spécialisations, tamis à sel si L6 se confirme. Aucun addon
-existant vérifié pour WoW Forever ne couvre ces besoins (recherche faite parmi les 70 addons
-installés ; aucun ne journalise les crafts). Proposition détaillée en PROF-24.
+Décision du 2026-12-01 : aucun nouvel addon, Craft Tracker reste la seule source des cooldowns. Restent
+donc hors de portée : l'historique réel des crafts (quantités, composants consommés, crafts
+annulés), l'historique des récoltes, les spécialisations, et le tamis à sel si L6 se confirme. Aucun
+addon existant vérifié pour WoW Forever ne couvre ces besoins (recherche faite parmi les 70 addons
+installés ; aucun ne journalise les crafts).
 
 ## Lots
 
 | Lot | Contenu | État |
 |---|---|---|
-| 1 | PROF-01 à PROF-12, PROF-25 et PROF-26 pour ce périmètre : cooldowns de bout en bout, accueil | Fait (commit local 79696c7) |
-| 2 | PROF-13 à PROF-19 : centre de production, rentabilité, liste de courses, statistiques | Fait (commit local dc94637) |
-| 3 | PROF-20 à PROF-23, PROF-27, PROF-28 : notifications, API, exports, récoltes, documentation, release | Fait (commit local), sauf PROF-23 bloqué |
-| — | PROF-24 : addon complémentaire | Conditionnel, décision de l'utilisateur |
+| 1 | PROF-01 à PROF-12, PROF-25 et PROF-26 pour ce périmètre : cooldowns de bout en bout, accueil | Fait (79696c7), déployé le 2026-12-01 |
+| 2 | PROF-13 à PROF-19 : centre de production, rentabilité, liste de courses, statistiques | Fait (dc94637), déployé le 2026-12-01 |
+| 3 | PROF-20 à PROF-23, PROF-27, PROF-28 : notifications, API, exports, récoltes, documentation, release | Fait (5c68309), déployé le 2026-12-01 ; PROF-23 abandonné |
+| — | PROF-24 : addon complémentaire | Abandonné (décision du 2026-12-01) |
 
 ## Tableau de bord
 
@@ -69,7 +70,7 @@ installés ; aucun ne journalise les crafts). Proposition détaillée en PROF-24
 | PROF-05 | Migrations PostgreSQL | P0 | M | Fait (lot 1) |
 | PROF-06 | Adaptation de l'agent Windows | P0 | M | Fait (lot 1) |
 | PROF-07 | API de synchronisation des métiers | P0 | M | Fait (lot 1) |
-| PROF-08 | Historique des crafts | P0 | L | Partiel : utilisations des cooldowns ; crafts réels = PROF-24 |
+| PROF-08 | Historique des crafts | P0 | L | Partiel : utilisations des cooldowns ; crafts réels sans source |
 | PROF-09 | Moteur générique de cooldowns | P0 | M | Fait (lot 1) |
 | PROF-10 | Gestion des cooldowns partagés | P0 | M | Fait (lot 1) |
 | PROF-11 | Surveillance du tamis à sel | P0 | S | Moteur prêt ; vérification en jeu requise |
@@ -84,12 +85,12 @@ installés ; aucun ne journalise les crafts). Proposition détaillée en PROF-24
 | PROF-20 | Notifications n8n et Discord | P1 | M | Fait (lot 3) ; Discord côté n8n |
 | PROF-21 | Intégration MCP | P2 | M | API de lecture faite (lot 3) ; pas de serveur MCP dédié |
 | PROF-22 | Exports Excel, CSV et JSON | P2 | S | Fait (lot 3) |
-| PROF-23 | Surveillance des métiers de récolte | P2 | L | Bloqué : aucune source (PROF-24) |
-| PROF-24 | Addon complémentaire si nécessaire | Conditionnel | L | Proposé, en attente de décision |
+| PROF-23 | Surveillance des métiers de récolte | P2 | L | Abandonné : Craft Tracker ne relève pas les récoltes |
+| PROF-24 | Addon complémentaire si nécessaire | Conditionnel | L | Abandonné (décision du 2026-12-01) |
 | PROF-25 | Tests unitaires et intégration | P0 | M | Lots 1-3 faits (816 tests site, 338 agent) |
 | PROF-26 | Audit de sécurité | P0 | S | Lots 1-3 faits |
 | PROF-27 | Documentation utilisateur | P1 | S | Lots 1-3 faits |
-| PROF-28 | Validation finale et préparation de la release | P0 | S | Lots 1-3 validés localement ; push et déploiement en attente de votre accord |
+| PROF-28 | Validation finale et préparation de la release | P0 | S | Fait : site 0.41.0 déployé et agent 0.13.0 publié le 2026-12-01 |
 
 ## Détail des tâches
 
@@ -149,9 +150,9 @@ installés ; aucun ne journalise les crafts). Proposition détaillée en PROF-24
 | recipes, recipe_reagents, character_recipes | idem | Existent (NaowhForever) |
 | cooldown_groups | `cooldown_groups`, `cooldown_group_labels`, `cooldown_spells` | Nouvelles |
 | cooldown_snapshots | `character_cooldowns` | Nouvelle : état courant par personnage et par sort |
-| craft_events | `cooldown_uses` | Nouvelle : utilisations déduites des cooldowns ; crafts réels avec PROF-24 |
-| craft_event_reagents | — | Attend PROF-24 (aucune source) |
-| gathering_events | — | Attend PROF-24 (aucune source) |
+| craft_events | `cooldown_uses` | Nouvelle : utilisations déduites des cooldowns ; crafts réels : aucune source |
+| craft_event_reagents | — | Non créée : aucune source |
+| gathering_events | — | Non créée : aucune source |
 | price_snapshots | `market_item_days`, `market_item_scans`, `naowh_price_days` | Existent |
 | import_batches | `cooldown_imports` (+ `sync_runs`) | Nouvelle |
 | notification_history | `notification_state` | Existe ; `cooldown_notices` et `last_cooldown_digest` ajoutées en PROF-20 (migration `0029`) |
@@ -202,7 +203,7 @@ installés ; aucun ne journalise les crafts). Proposition détaillée en PROF-24
 ### PROF-08 — Historique des crafts
 
 - **Description** : journal des crafts.
-- **Dépendances** : PROF-07 ; PROF-24 pour les crafts réels. **Priorité** : P0. **Complexité** : L.
+- **Dépendances** : PROF-07. **Priorité** : P0. **Complexité** : L.
 - **Statut** : partiel. Les utilisations des cooldowns sont déduites (`cooldown_uses`) : une par
   heure de fin distincte, dédupliquée à 10 minutes près dans un même groupe. Ni quantité réelle,
   ni composants consommés, ni craft annulé : Craft Tracker ne les relève pas.
@@ -235,7 +236,7 @@ installés ; aucun ne journalise les crafts). Proposition détaillée en PROF-24
 - **Description** : cooldown d'objet (Tamis à sel, sort d'utilisation 19566).
 - **Dépendances** : PROF-09. **Priorité** : P0. **Complexité** : S.
 - **Statut** : moteur générique prêt (aucun cas particulier codé). Relevé par Craft Tracker
-  incertain (limite L6) : vérification en jeu ci-dessous. Si absent, PROF-24.
+  incertain (limite L6) : vérification en jeu ci-dessous. Si absent, non couvert (pas d'addon complémentaire).
 
 ### PROF-12 — Dashboard principal
 
@@ -366,7 +367,7 @@ installés ; aucun ne journalise les crafts). Proposition détaillée en PROF-24
 - **Tests nécessaires** : totaux, taux, inactivité, oubliés, bornes de période, rangs, lecture des
   paramètres.
 - **Risques identifiés** : historique déduit (limite L1) : seuls les cooldowns sont connus, pas les
-  autres crafts (PROF-24). Une utilisation est datée du fichier qui la révèle. Le cycle observé
+  autres crafts (aucune source). Une utilisation est datée du fichier qui la révèle. Le cycle observé
   dépasse parfois la vraie durée : le taux d'utilisation peut alors être optimiste. Valeurs au prix
   actuel, pas au prix du jour du craft. Les ventes relevées (EZAuctioneer) ne prouvent pas que
   l'objet vendu sort d'un craft : le bénéfice réalisé n'est pas vérifiable.
@@ -442,10 +443,10 @@ installés ; aucun ne journalise les crafts). Proposition détaillée en PROF-24
 ### PROF-23 — Surveillance des métiers de récolte
 
 - **Description** : minage, herboristerie, dépeçage, pêche.
-- **Dépendances** : PROF-24. **Priorité** : P2. **Complexité** : L.
-- **Statut** : bloqué. Aucune source ne relève les récoltes : ni Craft Tracker, ni AltBoard, ni
-  Ledger. Il faudrait l'addon complémentaire (PROF-24), en attente de votre décision. Les rangs
-  des métiers de récolte apparaissent déjà dans la matrice et dans l'évolution des rangs.
+- **Priorité** : P2. **Complexité** : L.
+- **Statut** : abandonné le 2026-12-01. Aucune source ne relève les récoltes : ni Craft Tracker, ni
+  AltBoard, ni Ledger, et aucun addon complémentaire ne sera créé (PROF-24). Les rangs des métiers
+  de récolte apparaissent déjà dans la matrice et dans l'évolution des rangs.
 
 ### PROF-24 — Addon complémentaire (conditionnel)
 
@@ -454,11 +455,8 @@ installés ; aucun ne journalise les crafts). Proposition détaillée en PROF-24
   `BAG_UPDATE_DELAYED`, crafts interrompus `UNIT_SPELLCAST_INTERRUPTED/FAILED`), durée réelle des
   cooldowns (`duration`), tamis à sel (`C_Container.GetItemCooldown`), récoltes (`LOOT_OPENED` +
   type de nœud), spécialisations (sorts connus), GUID (`UnitGUID("player")`).
-- **Nom demandé** : « Allemano Professions ». **Point à trancher** : Allemano est l'auteur tiers
-  d'AltBoard et d'Allemano Ledger (allemano.org, licence fermée). Un addon publié sous ce nom serait
-  confondu avec les siens. Proposition : un nom à vous (comme EZAuctioneer, eKreativ), ou un usage
-  strictement privé.
-- **Statut** : proposé ; aucun développement sans votre accord.
+- **Statut** : abandonné le 2026-12-01, à votre demande : pas de nouvel addon, Craft Tracker seul.
+  Les besoins ci-dessus restent non couverts.
 
 ### PROF-25 — Tests unitaires et intégration
 
@@ -471,7 +469,7 @@ installés ; aucun ne journalise les crafts). Proposition détaillée en PROF-24
   générique), personnage changé (rattachement par nom), plusieurs comptes et PC, import répété, Lua
   corrompu, horloge désynchronisée, données obsolètes, prix absents, recette inconnue, version de
   Craft Tracker, client FR/EN, régressions (suite complète). **Pas encore couverts** : craft réussi,
-  annulé ou multiple (aucune source avant PROF-24), API indisponible côté agent (file d'attente
+  annulé ou multiple (aucune source : Craft Tracker ne les relève pas), API indisponible côté agent (file d'attente
   existante, non modifiée).
 - **Lot 2 (2026-12-01)** : 798 tests site, 0 échec (777 au lot 1) : plan de production, liste de
   courses, choix des recettes, métiers à monter (`production.test.ts`), statistiques
@@ -513,18 +511,17 @@ installés ; aucun ne journalise les crafts). Proposition détaillée en PROF-24
 
 - **Statut** : lot 1 fait. `docs/CRAFTTRACKER-DATA-MODEL.md` (dont le cycle observé),
   `docs/API.md`, `docs/DATABASE.md`, `docs/AGENT.md`, `docs/ARCHITECTURE.md`,
-  `tests/fixtures/README.md`, `CHANGELOG.md` (site 0.39.0, agent 0.13.0, non publiés). Lot 2 :
+  `tests/fixtures/README.md`, `CHANGELOG.md` (site 0.39.0, agent 0.13.0). Lot 2 :
   `docs/CRAFTTRACKER-DATA-MODEL.md` (production et statistiques), `docs/ARCHITECTURE.md`,
-  `CHANGELOG.md` (site 0.40.0, non publié). Lot 3 : `docs/NOTIFICATIONS.md` (cooldowns),
+  `CHANGELOG.md` (site 0.40.0). Lot 3 : `docs/NOTIFICATIONS.md` (cooldowns),
   `docs/API.md` (lecture et exports), `docs/SECURITY.md`, `docs/DATABASE.md` (migration `0029`),
-  `CHANGELOG.md` (site 0.41.0, non publié).
+  `CHANGELOG.md` (site 0.41.0).
 
 ### PROF-28 — Validation finale et préparation de la release
 
-- **Statut** : lots 1 à 3 validés localement (build, tests, QA visuelle, revue du diff) et
-  commités sur `feature/professions-manager`, sans push. Fusion, push et déploiement **seulement
-  après votre accord**. Ordre : déployer le site (0.41.0, qui contient 0.39.0 et 0.40.0), puis publier
-  l'agent 0.13.0 (un site plus ancien refuse le format 10).
+- **Statut** : fait le 2026-12-01, à votre demande. Lots 1 à 3 validés (build, tests, QA visuelle, revue
+  du diff), fusionnés dans `main` et déployés : d'abord le site (0.41.0, qui contient 0.39.0 et
+  0.40.0), puis l'agent 0.13.0 publié (un site plus ancien refuse le format 10).
 
 ## Actions en jeu nécessaires
 
@@ -539,6 +536,6 @@ installés ; aucun ne journalise les crafts). Proposition détaillée en PROF-24
    - Personnage : un maroquinier (Travail du cuir 250 ou plus) qui possède un Tamis à sel.
    - Ouvrir la fenêtre **Travail du cuir**, utiliser le **Tamis à sel** depuis les sacs, puis `/reload`.
    - Attendu si Craft Tracker le gère : une entrée `spellID = 19566` dans `CraftTracker.lua`.
-     Absente : limite L6 confirmée, addon complémentaire nécessaire.
+     Absente : limite L6 confirmée, tamis à sel non suivi (pas d'addon complémentaire).
 3. **Recettes** : sur chaque artisan, ouvrir chaque fenêtre de métier une fois (NaowhForever relève
    alors les recettes et composants), puis `/reload`.
