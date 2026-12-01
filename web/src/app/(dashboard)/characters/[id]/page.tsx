@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache, Suspense } from "react";
 import { CharacterEquipment, type EquipmentRow } from "@/components/character-equipment";
+import { CooldownBoard } from "@/components/cooldown-board";
 import { CharacterGoals } from "@/components/character-goals";
 import { CharacterNotebook } from "@/components/character-notebook";
 import { CharacterInventory, type CharacterInventoryPlace } from "@/components/character-inventory";
@@ -12,7 +13,7 @@ import { getDatabase } from "@/db/client";
 import { listChecklist, loadResetRule } from "@/lib/checklists/store";
 import { describeError } from "@/lib/errors";
 import { requireSession } from "@/lib/auth/session";
-import { getCharacterDetail, getCharacterNeighbors, type CharacterDetail } from "@/lib/dashboard/queries";
+import { getCharacterDetail, getCharacterNeighbors, listCharacters, type CharacterDetail } from "@/lib/dashboard/queries";
 import { catalogId, loadItemNames } from "@/lib/economy/item-names";
 import { loadMarketValues } from "@/lib/economy/load";
 import { isGear } from "@/lib/wow/gear";
@@ -20,6 +21,7 @@ import { loadItemSpecs } from "@/lib/wow/item-specs";
 import { equippedItemKey, getEnchantText } from "@/lib/wow/item-tooltips";
 import { listCharacterGoals, listTemplates } from "@/lib/goals/store";
 import { loadNotebook, usedTags } from "@/lib/notebook/store";
+import { loadCooldownBoard } from "@/lib/professions/board";
 import { classKey, formatRelative, QUALITY_LABELS } from "@/lib/wow/format";
 import { CharacterHero, OverviewTiles } from "./hero";
 import { HistorySection } from "./history";
@@ -67,7 +69,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
   const now = new Date();
   const heldKeys = [...character.bags, ...character.bank, ...character.mail, ...character.auctions].map((item) => item.itemKey);
   const equipmentKeys = character.equipment.flatMap((item) => (item.itemId === null ? [] : [String(item.itemId)]));
-  const [goals, templates, itemNames, values, specs, neighbors, notebook, knownTags, rule] = await Promise.all([
+  const [goals, templates, itemNames, values, specs, neighbors, notebook, knownTags, rule, cooldowns] = await Promise.all([
     listCharacterGoals(db, character.id),
     listTemplates(db),
     loadItemNames(db, [...heldKeys, ...equipmentKeys]),
@@ -77,6 +79,8 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
     loadNotebook(db, character.id),
     usedTags(db),
     loadResetRule(db),
+    // Cooldowns de métier de ce seul personnage, lus comme ceux de l'accueil.
+    listCharacters(db).then((roster) => loadCooldownBoard(db, roster.filter((entry) => entry.id === character.id), now)),
   ]);
   const checklist = await listChecklist(db, now, rule, character.id);
   // Nom relevé par l'addon, sinon celui de la table du jeu, rangé sous l'identifiant de base.
@@ -170,6 +174,12 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
         <ProfessionsSection character={character} />
 
         <CurrenciesSection character={character} />
+
+        {cooldowns.rows.length > 0 && (
+          <div className="xl:col-span-2">
+            <CooldownBoard board={cooldowns} now={now.toISOString()} compact />
+          </div>
+        )}
 
         {/* Fiche à la manière du jeu : pleine largeur, comme les statistiques en dessous. */}
         <section aria-labelledby="equipment" className="xl:col-span-2">

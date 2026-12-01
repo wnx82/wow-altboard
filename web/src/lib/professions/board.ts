@@ -74,7 +74,20 @@ export type CooldownBoard = {
   profit7: number | null;
   profit30: number | null;
   market: { label: string; lastDay: string | null } | null;
+  /** Cooldowns partagés connus : groupes de Craft Tracker et recettes à cooldown jamais vues (« s<sort> »). */
+  groups: BoardGroup[];
   options: EngineOptions;
+};
+
+export type BoardGroup = {
+  key: string;
+  label: string;
+  skillLine: number | null;
+  /** Durée apprise : un minimum. */
+  durationSeconds: number | null;
+  /** Plus court intervalle observé entre deux utilisations d'un même personnage. */
+  cycleSeconds: number | null;
+  spells: number[];
 };
 
 type GroupInfo = { key: string; label: string; durationSeconds: number | null; spells: number[]; icon: number | null };
@@ -88,6 +101,8 @@ export async function loadCooldownBoard(
   characters: readonly CharacterListItem[],
   now: Date,
   options: EngineOptions = DEFAULT_ENGINE_OPTIONS,
+  /** Marché des prix ; null : celui des pages de l'économie par défaut. */
+  marketId: number | null = null,
 ): Promise<CooldownBoard> {
   const [spellRows, stateRows, trackerRows, recipeRows, useRows] = await Promise.all([
     db
@@ -185,7 +200,7 @@ export async function loadCooldownBoard(
     loadHoldings(db, reagentKeys),
     loadItemNames(db, [...reagentKeys, ...outputKeys]),
     groupIcons.length === 0 ? [] : db.select({ fileId: t.iconFiles.fileId, name: t.iconFiles.name }).from(t.iconFiles).where(inArray(t.iconFiles.fileId, groupIcons)),
-    cells.size === 0 ? null : loadEconomy(db, { now }),
+    cells.size === 0 && marketId === null ? null : loadEconomy(db, { marketId: marketId ?? undefined, now }),
   ]);
   const iconNames = new Map(iconRows.map((row) => [row.fileId, row.name]));
   const trackerSeen = new Map(trackerRows.map((row) => [row.accountId, new Date(row.seenAt)]));
@@ -288,6 +303,14 @@ export async function loadCooldownBoard(
     profit7: project(7),
     profit30: project(30),
     market: economy ? { label: economy.market.label, lastDay: economy.lastImport?.lastDay ?? null } : null,
+    groups: [...groups.values()].map((group) => ({
+      key: group.key,
+      label: group.label || (recipes.has(group.spells[0]) ? itemLabel(names, String(recipes.get(group.spells[0])!.outputItemId)) : `Sort ${group.spells[0]}`),
+      skillLine: group.spells.map((spellId) => recipes.get(spellId)?.skillLine ?? null).find((line) => line !== null) ?? null,
+      durationSeconds: group.durationSeconds,
+      cycleSeconds: cycles.get(group.key) ?? null,
+      spells: [...group.spells].sort((a, b) => a - b),
+    })),
     options,
   };
 }

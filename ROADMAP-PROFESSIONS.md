@@ -53,8 +53,8 @@ installés ; aucun ne journalise les crafts). Proposition détaillée en PROF-24
 
 | Lot | Contenu | État |
 |---|---|---|
-| 1 | PROF-01 à PROF-12, PROF-25 et PROF-26 pour ce périmètre : cooldowns de bout en bout, accueil | En cours |
-| 2 | PROF-13 à PROF-19 : centre de production, rentabilité, liste de courses, statistiques | À faire |
+| 1 | PROF-01 à PROF-12, PROF-25 et PROF-26 pour ce périmètre : cooldowns de bout en bout, accueil | Fait (commit local 79696c7) |
+| 2 | PROF-13 à PROF-19 : centre de production, rentabilité, liste de courses, statistiques | Fait (commit local) |
 | 3 | PROF-20 à PROF-23, PROF-27, PROF-28 : notifications, API, exports, récoltes, documentation, release | À faire |
 | — | PROF-24 : addon complémentaire | Conditionnel, décision de l'utilisateur |
 
@@ -74,22 +74,22 @@ installés ; aucun ne journalise les crafts). Proposition détaillée en PROF-24
 | PROF-10 | Gestion des cooldowns partagés | P0 | M | Fait (lot 1) |
 | PROF-11 | Surveillance du tamis à sel | P0 | S | Moteur prêt ; vérification en jeu requise |
 | PROF-12 | Dashboard principal | P0 | L | Fait (lot 1) |
-| PROF-13 | Pages métiers et personnages | P1 | M | À faire |
-| PROF-14 | Catalogue des recettes | P1 | M | À faire |
-| PROF-15 | Gestion des composants et inventaires | P1 | M | À faire |
-| PROF-16 | Centre de production | P1 | L | À faire |
-| PROF-17 | Calcul de rentabilité | P1 | M | Partiel (lot 1 : bénéfice par utilisation ; par jour et potentiel 7/30 jours au cycle observé) |
-| PROF-18 | Liste de courses | P1 | M | À faire |
-| PROF-19 | Statistiques et historiques | P1 | L | À faire |
+| PROF-13 | Pages métiers et personnages | P1 | M | Fait (lot 2) |
+| PROF-14 | Catalogue des recettes | P1 | M | Fait pour les recettes apprises ; non apprises sans référentiel |
+| PROF-15 | Gestion des composants et inventaires | P1 | M | Fait (lot 2) |
+| PROF-16 | Centre de production | P1 | L | Fait (lot 2) |
+| PROF-17 | Calcul de rentabilité | P1 | M | Fait (lot 2) ; montée des métiers et amortissement non calculables |
+| PROF-18 | Liste de courses | P1 | M | Fait (lot 2) |
+| PROF-19 | Statistiques et historiques | P1 | L | Fait (lot 2) |
 | PROF-20 | Notifications n8n et Discord | P1 | M | À faire |
 | PROF-21 | Intégration MCP | P2 | M | À faire |
 | PROF-22 | Exports Excel, CSV et JSON | P2 | S | À faire |
 | PROF-23 | Surveillance des métiers de récolte | P2 | L | Bloqué : aucune source (PROF-24) |
 | PROF-24 | Addon complémentaire si nécessaire | Conditionnel | L | Proposé, en attente de décision |
-| PROF-25 | Tests unitaires et intégration | P0 | M | Lot 1 fait (777 tests site, 338 agent) ; lots 2-3 à suivre |
-| PROF-26 | Audit de sécurité | P0 | S | Lot 1 fait ; à refaire pour les routes des lots 2-3 |
-| PROF-27 | Documentation utilisateur | P1 | S | Lot 1 fait |
-| PROF-28 | Validation finale et préparation de la release | P0 | S | Lot 1 validé localement ; push et déploiement en attente de votre accord |
+| PROF-25 | Tests unitaires et intégration | P0 | M | Lots 1-2 faits (798 tests site, 338 agent) ; lot 3 à suivre |
+| PROF-26 | Audit de sécurité | P0 | S | Lots 1-2 faits ; à refaire pour les routes du lot 3 |
+| PROF-27 | Documentation utilisateur | P1 | S | Lots 1-2 faits |
+| PROF-28 | Validation finale et préparation de la release | P0 | S | Lots 1-2 validés localement ; push et déploiement en attente de votre accord |
 
 ## Détail des tâches
 
@@ -259,17 +259,121 @@ installés ; aucun ne journalise les crafts). Proposition détaillée en PROF-24
   un fichier écrit en fin de recharge ; le bénéfice par jour repose désormais sur le cycle observé.
   **Non vérifié** : aucun fichier `CraftTracker.lua` réel ; aucun test en jeu.
 
-### PROF-13 à PROF-19 (lot 2)
+### PROF-13 — Pages métiers et personnages
 
-| ID | Description | Dépendances | Critères d'acceptation | Risques |
-|---|---|---|---|---|
-| PROF-13 | Onglet « Métiers » de la fiche personnage, matrice des métiers | PROF-09 | Rangs, recettes à cooldown, état par personnage | Volume d'affichage |
-| PROF-14 | Catalogue des recettes : qui connaît quoi, recherche | PROF-04 | Recherche par recette, objet ou personnage | Recettes non apprises : pas de référentiel fiable (import wago `SkillLineAbility` à étudier) |
-| PROF-15 | Composants par recette et par personnage (sacs, banque, courrier) | PROF-04 | Manquants exacts par personnage et tous personnages | Courrier non encore ouvert = non relevé |
-| PROF-16 | Page Production : personnage à connecter, crafts immédiats, liste du jour | PROF-09, 15, 17 | Répond aux questions du § 10 | — |
-| PROF-17 | Rentabilité : coût, prix, commission, net, marge, par cooldown/jour/semaine/mois, amortissement | Moteur économique | Aucun prix inventé ; source et date affichées ; marchés séparés | Prix rares sur WoW Forever |
-| PROF-18 | Liste de courses consolidée | PROF-15, 17 | Quantités à acheter, coût estimé, où acheter (marchand/HV) | — |
-| PROF-19 | Statistiques 7/30/90/365 jours et période libre, taux d'utilisation, cooldowns oubliés | PROF-08 | Graphiques accessibles | Historique déduit seulement (L1) |
+- **Description** : matrice des métiers (tous les personnages, leurs rangs, l'état de chaque cooldown
+  partagé) et cooldowns sur la fiche de chaque personnage.
+- **Objectifs** : voir d'un coup d'œil qui pratique quoi, à quel rang, et où en est chaque cooldown.
+- **Dépendances** : PROF-09. **Priorité** : P1. **Complexité** : M. **Statut** : fait (lot 2).
+- **Critères d'acceptation** : une ligne par personnage qui a un métier ou un cooldown ; une colonne
+  par cooldown relevé ou d'un métier pratiqué ; état à l'heure de la page ; « Recette non apprise »
+  seulement quand les recettes du métier ont été relevées (NaowhForever) et qu'aucune n'est de ce
+  cooldown, sinon case vide ; sur la fiche, le tableau des cooldowns du seul personnage, sans
+  indicateurs ni filtres.
+- **Fichiers concernés** : `web/src/app/(dashboard)/professions/page.tsx` (section « Matrice des
+  métiers », ancre `#matrice`), `web/src/lib/professions/matrix.ts`,
+  `web/src/app/(dashboard)/characters/[id]/page.tsx`, `web/src/components/cooldown-board.tsx` (mode
+  `compact`).
+- **Tests nécessaires** : construction de la matrice (colonnes, états, recette non apprise).
+- **Risques identifiés** : volume d'affichage (tableau à défilement horizontal).
+- **Résultats (lot 2, 2026-12-01)** : `matrix.test.ts` (1 test : colonnes retenues, état relevé,
+  recette non apprise seulement avec relevé des recettes, case vide sinon). QA visuelle : matrice et
+  fiche correctes à 1440 et 390 pixels, 0 erreur console.
+
+### PROF-14 — Catalogue des recettes
+
+- **Description** : qui connaît quelle recette, recherche par recette, objet ou personnage.
+- **Dépendances** : PROF-04. **Priorité** : P1. **Complexité** : M.
+- **Statut** : fait pour les recettes apprises. La page Craft (`/crafting`) cherchait déjà par
+  produit, composant ou personnage ; la page Production ajoute « Connue de » pour chaque recette à
+  cooldown et pour les autres crafts rentables.
+- **Risques identifiés** : recettes non apprises : aucun référentiel fiable (import wago
+  `SkillLineAbility` à étudier) ; non fait.
+
+### PROF-15 — Composants et inventaires
+
+- **Description** : composants de chaque cooldown à lancer, pris d'abord chez le personnage, puis
+  chez un autre personnage du même royaume et du même camp, sinon à acheter.
+- **Dépendances** : PROF-04. **Priorité** : P1. **Complexité** : M. **Statut** : fait (lot 2).
+- **Critères d'acceptation** : manquants exacts par action ; un même composant n'est jamais compté
+  deux fois (stock réservé au fil du plan) ; envoi par la poste seulement entre personnages du même
+  royaume et du même camp.
+- **Fichiers concernés** : `web/src/lib/professions/production.ts` (`planProduction`),
+  `web/src/lib/professions/center.ts`.
+- **Tests nécessaires** : stock propre, voisin, achat, réservation, royaume et camp.
+- **Risques identifiés** : stocks du dernier relevé AltBoard (sacs et banque) ; le courrier non
+  ouvert n'est pas compté.
+- **Résultats (lot 2)** : `production.test.ts` (plan, réservation, poste limitée au royaume et au
+  camp), `center.test.ts` (achats d'un personnage sur la base de test).
+
+### PROF-16 — Centre de production
+
+- **Description** : page `/production`, plan du jour et réponses aux questions du § 10.
+- **Dépendances** : PROF-09, PROF-15, PROF-17. **Priorité** : P1. **Complexité** : L.
+  **Statut** : fait (lot 2).
+- **Critères d'acceptation** : sur quel personnage me connecter (plan classé par bénéfice
+  disponible) ; quels crafts réaliser (actions par personnage, avec état) ; quels composants acheter
+  (liste de courses) ; quel craft le plus rentable (« Quelle recette lancer », « Autres crafts
+  rentables faisables avec vos stocks ») ; quelle transmutation choisir (meilleure recette de chaque
+  cooldown partagé, marquée « à lancer ») ; qui possède une recette (« Connue de ») ; quels métiers
+  monter (« Métiers à monter », plafond observé) ; potentiel de la semaine (tuile) ; gains réels
+  (page Statistiques). Chaque action reste manuelle en jeu : la page le dit, rien n'est automatisé.
+- **Fichiers concernés** : `web/src/app/(dashboard)/production/page.tsx`,
+  `web/src/app/(dashboard)/production/tabs.tsx`, `web/src/lib/professions/center.ts`,
+  `web/src/lib/navigation.ts` (entrée « Production » du groupe Économie).
+- **Tests nécessaires** : chargement complet sur la base de test.
+- **Résultats (lot 2)** : `center.test.ts` (plan, liste de courses au prix du marché, choix de la
+  transmutation). QA visuelle à 1440 et 390 pixels, 0 erreur console.
+
+### PROF-17 — Calcul de rentabilité
+
+- **Description** : coût des composants, vente nette (commission de l'hôtel des ventes déduite),
+  bénéfice, marge, par utilisation, par jour, par semaine et par mois.
+- **Dépendances** : moteur économique. **Priorité** : P1. **Complexité** : M.
+- **Statut** : fait, sauf coût de montée des métiers et durée d'amortissement.
+- **Critères d'acceptation** : aucun prix inventé (« — » sans prix) ; source et date du relevé
+  affichées ; marchés séparés (sélecteur de marché) ; prix marchand quand il est plus bas.
+- **Fichiers concernés** : `web/src/lib/professions/production.ts` (`compareCooldownRecipes`,
+  `cheapestQuote`), `web/src/lib/professions/board.ts`.
+- **Risques identifiés** : prix rares sur WoW Forever (trois jours de relevés minimum). Par jour,
+  semaine et mois au cycle observé, vide tant qu'aucun cycle n'est mesuré.
+- **Non calculable** : coût de montée des métiers et durée d'amortissement. Il faudrait les recettes
+  par rang et les chances de gain de point, qu'aucune source relevée ne donne. La page le dit.
+
+### PROF-18 — Liste de courses
+
+- **Description** : liste consolidée des composants à acheter pour le plan du jour.
+- **Dépendances** : PROF-15, PROF-17. **Priorité** : P1. **Complexité** : M.
+  **Statut** : fait (lot 2).
+- **Critères d'acceptation** : quantité, prix unitaire, où acheter (marchand ou hôtel des ventes, le
+  moins cher), total, personnages concernés ; objets sans prix comptés à part, hors total.
+- **Fichiers concernés** : `web/src/lib/professions/production.ts` (`shoppingList`),
+  `web/src/app/(dashboard)/production/page.tsx`.
+- **Résultats (lot 2)** : `production.test.ts`, `center.test.ts` (63 po au prix du marché sur la
+  base de test).
+
+### PROF-19 — Statistiques et historiques
+
+- **Description** : page `/production/stats` : utilisations des cooldowns, quantités, valeur,
+  coût, bénéfice potentiel, ventes relevées, taux d'utilisation, cooldowns oubliés, inactivité,
+  évolution des rangs.
+- **Dépendances** : PROF-08. **Priorité** : P1. **Complexité** : L. **Statut** : fait (lot 2).
+- **Critères d'acceptation** : périodes de 7, 30, 90 et 365 jours et période libre (dates
+  validées, au plus trois ans) ; par compte, par métier, par cooldown, par personnage et cooldown ;
+  deux graphiques accessibles (libellé par colonne) ; jours de Bruxelles.
+- **Fichiers concernés** : `web/src/app/(dashboard)/production/stats/page.tsx`,
+  `web/src/lib/professions/stats.ts`, `web/src/lib/professions/period.ts`.
+- **Tests nécessaires** : totaux, taux, inactivité, oubliés, bornes de période, rangs, lecture des
+  paramètres.
+- **Risques identifiés** : historique déduit (limite L1) : seuls les cooldowns sont connus, pas les
+  autres crafts (PROF-24). Une utilisation est datée du fichier qui la révèle. Le cycle observé
+  dépasse parfois la vraie durée : le taux d'utilisation peut alors être optimiste. Valeurs au prix
+  actuel, pas au prix du jour du craft. Les ventes relevées (EZAuctioneer) ne prouvent pas que
+  l'objet vendu sort d'un craft : le bénéfice réalisé n'est pas vérifiable.
+- **Résultats (lot 2)** : `stats.test.ts` (6 tests), `period.test.ts` (4 tests), `center.test.ts`
+  (statistiques après deux synchronisations). La QA a révélé un taux global de 150 % (deux
+  utilisations relevées en un peu plus d'un cycle) : une utilisation relevée compte désormais
+  toujours comme une occasion, test ajouté.
 
 ### PROF-20 à PROF-23 (lot 3)
 
@@ -306,6 +410,12 @@ installés ; aucun ne journalise les crafts). Proposition détaillée en PROF-24
   Craft Tracker, client FR/EN, régressions (suite complète). **Pas encore couverts** : craft réussi,
   annulé ou multiple (aucune source avant PROF-24), API indisponible côté agent (file d'attente
   existante, non modifiée).
+- **Lot 2 (2026-12-01)** : 798 tests site, 0 échec (777 au lot 1) : plan de production, liste de
+  courses, choix des recettes, métiers à monter (`production.test.ts`), statistiques
+  (`stats.test.ts`), périodes (`period.test.ts`), matrice (`matrix.test.ts`), page Production
+  et statistiques sur la base de test après deux synchronisations (`center.test.ts`). Le document
+  de synchronisation fictif est partagé (`test-document.ts`). Agent inchangé (338 tests du lot 1).
+  Typecheck, lint et build de production réussis.
 - **Règle** : une simulation n'est jamais présentée comme un test en jeu ; les fixtures Craft
   Tracker sont déduites du code source tant qu'aucun fichier réel n'existe.
 
@@ -316,19 +426,26 @@ installés ; aucun ne journalise les crafts). Proposition détaillée en PROF-24
   le seul SQL brut (fusion de groupes) ne reçoit que des identifiants numériques ; un GUID d'un autre
   compte est ignoré ; aucune donnée Battle.net ; aucun accès en écriture au client WoW ; lecture du
   fichier par le parseur sans exécution ; tableau de l'accueil derrière la session existante.
+- **Lot 2** : aucune nouvelle route d'API ni écriture. Les pages `/production` et
+  `/production/stats` appellent `requireSession()` avant toute lecture. Paramètres validés : période
+  (`AAAA-MM-JJ`, début avant fin, au plus trois ans, fin bornée à maintenant), marché (identifiant
+  entier). Requêtes Drizzle paramétrées, sans SQL brut. Aucune donnée Battle.net nouvelle : les
+  comptes restent affichés par leur libellé masqué.
 
 ### PROF-27 — Documentation utilisateur
 
 - **Statut** : lot 1 fait. `docs/CRAFTTRACKER-DATA-MODEL.md` (dont le cycle observé),
   `docs/API.md`, `docs/DATABASE.md`, `docs/AGENT.md`, `docs/ARCHITECTURE.md`,
-  `tests/fixtures/README.md`, `CHANGELOG.md` (site 0.39.0, agent 0.13.0, non publiés).
+  `tests/fixtures/README.md`, `CHANGELOG.md` (site 0.39.0, agent 0.13.0, non publiés). Lot 2 :
+  `docs/CRAFTTRACKER-DATA-MODEL.md` (production et statistiques), `docs/ARCHITECTURE.md`,
+  `CHANGELOG.md` (site 0.40.0, non publié).
 
 ### PROF-28 — Validation finale et préparation de la release
 
-- **Statut** : lot 1 validé localement (build, tests, QA visuelle, revue du diff) et commité sur
-  `feature/professions-manager`, sans push. Fusion, push et déploiement **seulement après votre
-  accord**. Ordre : déployer le site 0.39.0, puis publier l'agent 0.13.0 (un site plus ancien refuse
-  le format 10).
+- **Statut** : lots 1 et 2 validés localement (build, tests, QA visuelle, revue du diff) et
+  commités sur `feature/professions-manager`, sans push. Fusion, push et déploiement **seulement
+  après votre accord**. Ordre : déployer le site (0.40.0, qui contient 0.39.0), puis publier
+  l'agent 0.13.0 (un site plus ancien refuse le format 10).
 
 ## Actions en jeu nécessaires
 

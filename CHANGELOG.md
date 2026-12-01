@@ -4,6 +4,36 @@ Deux versions, chacune en SemVer : le **site** (`web/package.json`) et l'**agent
 (`agent/Directory.Build.props`, étiquette `agent-vX.Y.Z` pour une release). Le pied de page du
 tableau de bord affiche les deux. Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## Site 0.40.0 — non publié (branche `feature/professions-manager`)
+
+Deuxième lot d'Allemano Professions Manager ([ROADMAP-PROFESSIONS](ROADMAP-PROFESSIONS.md),
+PROF-13 à PROF-19). Aucune migration, aucune route d'API, aucun changement de l'agent.
+
+### Ajouté
+
+- Page **Production** (`/production`, groupe Économie) : plan du jour par personnage, le plus
+  rentable d'abord, avec les composants pris chez le personnage, envoyés par un autre personnage du
+  même royaume et du même camp, ou à acheter ; liste de courses consolidée (quantité, prix unitaire,
+  marchand ou hôtel des ventes, total) ; meilleure recette de chaque cooldown partagé (coût, vente
+  nette, bénéfice, marge, par jour, semaine et mois au cycle observé, personnages qui la
+  connaissent) ; autres crafts rentables faisables avec vos stocks ; métiers à monter. Chaque action
+  reste à faire à la main en jeu.
+- Page **Statistiques de production** (`/production/stats`) : cooldowns lancés, quantité, valeur
+  et bénéfice potentiel au prix actuel, taux d'utilisation, cooldowns oubliés, inactivité, ventes
+  relevées par EZAuctioneer, évolution des rangs de métier ; par compte, métier, cooldown et
+  personnage ; graphiques par jour ; 7, 30, 90, 365 jours ou période libre.
+- Page Métiers : **matrice des métiers** (rangs de chaque personnage et état de chaque cooldown,
+  « Recette non apprise » quand les recettes du métier ont été relevées).
+- Fiche personnage : ses cooldowns de métier.
+- Accueil : lien vers la page Production sous les indicateurs des cooldowns.
+
+### Non fait
+
+- Coût de montée des métiers et durée d'amortissement : aucune source ne donne les recettes par
+  rang ni les chances de gain de point.
+- Bénéfice réellement réalisé : seules les ventes relevées sont connues, sans preuve qu'elles
+  viennent d'un craft.
+
 ## Site 0.39.0 — non publié (branche `feature/professions-manager`)
 
 Premier lot d'Allemano Professions Manager ([ROADMAP-PROFESSIONS](ROADMAP-PROFESSIONS.md)) : les

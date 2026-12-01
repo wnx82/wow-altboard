@@ -129,9 +129,38 @@ sont affichées comme estimations.
 | Disponibilité estimée | Fin passée, mais le personnage a été vu (AltBoard) après le dernier fichier Craft Tracker de son compte | gris |
 | Données obsolètes | Dernier fichier Craft Tracker du compte plus vieux que 7 jours | gris |
 | État inconnu | Recette à cooldown connue (NaowhForever) jamais relevée par Craft Tracker | gris |
-| Recette non apprise | Groupe connu d'un autre personnage du même métier, absent chez celui-ci. Prévu pour la matrice des métiers (lot 2) : le tableau de l'accueil ne le produit pas encore | gris |
+| Recette non apprise | Matrice des métiers seulement : le personnage pratique le métier du groupe, ses recettes de ce métier ont été relevées (NaowhForever) et aucune n'est de ce groupe. Sans relevé des recettes, la case reste vide | gris |
 
 Une absence d'information n'est jamais « disponible ».
+
+## Production et statistiques (site 0.40.0)
+
+Calculs dans `web/src/lib/professions`, fonctions pures testées à part du chargement :
+
+- **Plan du jour** (`production.ts`, `planProduction`) : cooldowns disponibles, estimés ou à
+  composants manquants, regroupés par personnage, le plus rentable d'abord. Pour chaque action, les
+  composants viennent du personnage, puis d'un autre personnage du **même royaume et du même camp**
+  (envoi par la poste, le plus gros stock d'abord), sinon d'un achat. Le stock est réservé au fil du
+  plan : deux actions ne comptent jamais le même composant. Stocks : sacs et banque du dernier relevé
+  AltBoard.
+- **Liste de courses** (`shoppingList`) : achats consolidés par objet, au moins cher du prix
+  marchand et du prix de l'hôtel des ventes ; un objet sans prix est compté à part, hors total.
+- **Choix de la recette** (`compareCooldownRecipes`) : pour chaque cooldown partagé, les recettes
+  connues triées par bénéfice ; la première est « à lancer » si son bénéfice est positif. Par jour,
+  semaine (×7) et mois (×30) au cycle observé, vides sans cycle.
+- **Métiers à monter** (`professionsToLevel`) : rang sous le plus haut plafond observé pour ce
+  métier chez vos personnages ; « chez un maître » quand le rang atteint le plafond du personnage.
+  Coût de montée et amortissement non calculés : aucune source ne donne les recettes par rang ni les
+  chances de gain de point.
+- **Statistiques** (`stats.ts`, `summarizeUses`) : une utilisation est datée du fichier qui l'a
+  révélée (jour de Bruxelles). Taux d'utilisation = utilisations / occasions, les occasions étant
+  les cycles observés écoulés depuis le premier relevé, jamais moins que les utilisations relevées.
+  Inactivité : de la fin d'une recharge à la relance suivante (fin suivante moins un cycle), bornée
+  à la période ; « oublié » au-delà d'un jour. Valeurs au prix actuel. Ventes relevées : journal
+  d'EZAuctioneer pour les objets que produisent les recettes à cooldown, sans preuve qu'ils sortent
+  d'un craft. Rangs : dernier relevé AltBoard antérieur à la période comparé au rang actuel.
+- **Périodes** (`period.ts`) : 7, 30, 90 ou 365 jours, ou `from`/`to` au format `AAAA-MM-JJ`
+  (début avant fin, au plus trois ans, fin bornée à maintenant), jours de Bruxelles.
 
 ## Limites
 

@@ -33,7 +33,18 @@ export type ProfessionCount = { skillLine: number; name: string; characters: num
  * chaque seconde dans le navigateur à partir des heures de fin : un cooldown passe de lui-même de « en
  * recharge » à « bientôt », puis à « disponible », sans recharger la page.
  */
-export function CooldownBoard({ board, now: serverNow, professions }: { board: Board; now: string; professions: ProfessionCount[] }) {
+export function CooldownBoard({
+  board,
+  now: serverNow,
+  professions = [],
+  compact = false,
+}: {
+  board: Board;
+  now: string;
+  professions?: ProfessionCount[];
+  /** Fiche d'un personnage : le tableau seul, sans indicateurs ni filtres. */
+  compact?: boolean;
+}) {
   const [nowMs, setNowMs] = useState(() => Date.parse(serverNow));
   const [filter, setFilter] = useState<BoardFilter>(NO_BOARD_FILTER);
   const [sort, setSort] = useState<BoardSort>("state");
@@ -55,7 +66,7 @@ export function CooldownBoard({ board, now: serverNow, professions }: { board: B
     <section aria-labelledby="cooldowns-title" className="mb-10">
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="cooldowns-title" className="eyebrow">
-          Centre de contrôle des métiers
+          {compact ? "Cooldowns de métier" : "Centre de contrôle des métiers"}
         </h2>
         <p className="text-xs text-muted">
           {board.trackerSeenAt ? (
@@ -79,24 +90,29 @@ export function CooldownBoard({ board, now: serverNow, professions }: { board: B
         </p>
       </div>
 
-      <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
-        <StatTile label="Cooldowns disponibles" value={counts.ready} tone={counts.ready > 0 ? "ok" : undefined} hint={counts.attention > 0 ? `${counts.attention} à vérifier` : undefined} />
-        <StatTile label="En recharge" value={counts.cooling} hint={`${counts.withinDay} disponible${counts.withinDay > 1 ? "s" : ""} sous 24 h`} />
-        <StatTile label="Bénéfice disponible" value={<Money copper={counts.readyProfit} />} hint="cooldowns disponibles et rentables" />
-        <StatTile
-          label="Crafts réalisables"
-          value={board.craftableNow ?? "—"}
-          hint={board.craftableNow === null ? "aucun prix reçu" : "recettes faisables avec vos stocks"}
-        />
-        <StatTile label="Potentiel sur 7 jours" value={<Money copper={board.profit7} />} hint={board.profit7 === null ? "aucun cycle encore mesuré" : "estimation au rythme le plus soutenu observé"} />
-        <StatTile label="Potentiel sur 30 jours" value={<Money copper={board.profit30} />} hint={board.profit30 === null ? "aucun cycle encore mesuré" : "estimation au rythme le plus soutenu observé"} />
-        <StatTile label="Disponibles sous 24 h" value={counts.withinDay + counts.ready} hint="disponibles maintenant compris" />
-        <StatTile
-          label="Personnages artisans"
-          value={new Set(board.rows.map((row) => row.characterId)).size}
-          hint={`avec au moins un cooldown suivi`}
-        />
-      </div>
+      {!compact && (
+        <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+          <StatTile label="Cooldowns disponibles" value={counts.ready} tone={counts.ready > 0 ? "ok" : undefined} hint={counts.attention > 0 ? `${counts.attention} à vérifier` : undefined} />
+          <StatTile label="En recharge" value={counts.cooling} hint={`${counts.withinDay} disponible${counts.withinDay > 1 ? "s" : ""} sous 24 h`} />
+          <StatTile label="Bénéfice disponible" value={<Money copper={counts.readyProfit} />} hint="cooldowns disponibles et rentables" />
+          <StatTile
+            label="Crafts réalisables"
+            value={board.craftableNow ?? "—"}
+            hint={board.craftableNow === null ? "aucun prix reçu" : "recettes faisables avec vos stocks"}
+          />
+          <StatTile label="Potentiel sur 7 jours" value={<Money copper={board.profit7} />} hint={board.profit7 === null ? "aucun cycle encore mesuré" : "estimation au rythme le plus soutenu observé"} />
+          <StatTile label="Potentiel sur 30 jours" value={<Money copper={board.profit30} />} hint={board.profit30 === null ? "aucun cycle encore mesuré" : "estimation au rythme le plus soutenu observé"} />
+          <StatTile label="Disponibles sous 24 h" value={counts.withinDay + counts.ready} hint="disponibles maintenant compris" />
+          <StatTile
+            label="Personnages artisans"
+            value={new Set(board.rows.map((row) => row.characterId)).size}
+            hint={`avec au moins un cooldown suivi`}
+          />
+          <Link href="/production" prefetch={false} className="col-span-2 text-sm text-gold hover:underline md:col-span-4">
+            Plan du jour, liste de courses et choix des recettes : page Production
+          </Link>
+        </div>
+      )}
 
       {professions.length > 0 && (
         <ul className="mb-4 flex flex-wrap gap-2" aria-label="Personnages par métier">
@@ -119,74 +135,76 @@ export function CooldownBoard({ board, now: serverNow, professions }: { board: B
         </div>
       ) : (
         <>
-          <div className="mb-3 flex flex-wrap items-end gap-2" role="group" aria-label="Filtres des cooldowns">
-            <input
-              className="field min-w-40 flex-1 sm:w-auto"
-              type="search"
-              placeholder="Personnage"
-              aria-label="Filtrer par personnage"
-              value={filter.character}
-              maxLength={40}
-              onChange={(event) => update({ character: event.target.value })}
-            />
-            <Select label="Compte" value={filter.account === null ? "" : String(filter.account)} onChange={(value) => update({ account: value === "" ? null : Number(value) })}>
-              {options.accounts.map(([id, label]) => (
-                <option key={id} value={id}>
-                  {label}
-                </option>
-              ))}
-            </Select>
-            {options.realms.length > 1 && (
-              <Select label="Serveur" value={filter.realm ?? ""} onChange={(value) => update({ realm: value === "" ? null : value })}>
-                {options.realms.map((realm) => (
-                  <option key={realm} value={realm}>
-                    {realm}
+          {!compact && (
+            <div className="mb-3 flex flex-wrap items-end gap-2" role="group" aria-label="Filtres des cooldowns">
+              <input
+                className="field min-w-40 flex-1 sm:w-auto"
+                type="search"
+                placeholder="Personnage"
+                aria-label="Filtrer par personnage"
+                value={filter.character}
+                maxLength={40}
+                onChange={(event) => update({ character: event.target.value })}
+              />
+              <Select label="Compte" value={filter.account === null ? "" : String(filter.account)} onChange={(value) => update({ account: value === "" ? null : Number(value) })}>
+                {options.accounts.map(([id, label]) => (
+                  <option key={id} value={id}>
+                    {label}
                   </option>
                 ))}
               </Select>
-            )}
-            <Select
-              label="Métier"
-              value={filter.profession === null ? "" : String(filter.profession)}
-              onChange={(value) => update({ profession: value === "" ? null : value === "none" ? "none" : Number(value) })}
-            >
-              {options.professions.map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </Select>
-            <Select label="Cooldown" value={filter.group ?? ""} onChange={(value) => update({ group: value === "" ? null : value })}>
-              {options.groups.map((group) => (
-                <option key={group} value={group}>
-                  {group}
-                </option>
-              ))}
-            </Select>
-            <select className="field w-full sm:w-auto" aria-label="Filtrer par disponibilité" value={filter.availability} onChange={(event) => update({ availability: event.target.value as Availability })}>
-              {(Object.keys(AVAILABILITY_LABELS) as Availability[]).map((key) => (
-                <option key={key} value={key}>
-                  {key === "all" ? "Toutes disponibilités" : AVAILABILITY_LABELS[key]}
-                </option>
-              ))}
-            </select>
-            <label className="flex items-center gap-2 text-sm text-muted">
-              <input type="checkbox" checked={filter.profitableOnly} onChange={(event) => update({ profitableOnly: event.target.checked })} />
-              Rentables seulement
-            </label>
-            <select className="field w-full sm:w-auto" aria-label="Trier par" value={sort} onChange={(event) => setSort(event.target.value as BoardSort)}>
-              {(Object.keys(SORT_LABELS) as BoardSort[]).map((key) => (
-                <option key={key} value={key}>
-                  Tri : {SORT_LABELS[key]}
-                </option>
-              ))}
-            </select>
-            {active && (
-              <button type="button" className="button" onClick={() => setFilter(NO_BOARD_FILTER)}>
-                Tout afficher
-              </button>
-            )}
-          </div>
+              {options.realms.length > 1 && (
+                <Select label="Serveur" value={filter.realm ?? ""} onChange={(value) => update({ realm: value === "" ? null : value })}>
+                  {options.realms.map((realm) => (
+                    <option key={realm} value={realm}>
+                      {realm}
+                    </option>
+                  ))}
+                </Select>
+              )}
+              <Select
+                label="Métier"
+                value={filter.profession === null ? "" : String(filter.profession)}
+                onChange={(value) => update({ profession: value === "" ? null : value === "none" ? "none" : Number(value) })}
+              >
+                {options.professions.map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </Select>
+              <Select label="Cooldown" value={filter.group ?? ""} onChange={(value) => update({ group: value === "" ? null : value })}>
+                {options.groups.map((group) => (
+                  <option key={group} value={group}>
+                    {group}
+                  </option>
+                ))}
+              </Select>
+              <select className="field w-full sm:w-auto" aria-label="Filtrer par disponibilité" value={filter.availability} onChange={(event) => update({ availability: event.target.value as Availability })}>
+                {(Object.keys(AVAILABILITY_LABELS) as Availability[]).map((key) => (
+                  <option key={key} value={key}>
+                    {key === "all" ? "Toutes disponibilités" : AVAILABILITY_LABELS[key]}
+                  </option>
+                ))}
+              </select>
+              <label className="flex items-center gap-2 text-sm text-muted">
+                <input type="checkbox" checked={filter.profitableOnly} onChange={(event) => update({ profitableOnly: event.target.checked })} />
+                Rentables seulement
+              </label>
+              <select className="field w-full sm:w-auto" aria-label="Trier par" value={sort} onChange={(event) => setSort(event.target.value as BoardSort)}>
+                {(Object.keys(SORT_LABELS) as BoardSort[]).map((key) => (
+                  <option key={key} value={key}>
+                    Tri : {SORT_LABELS[key]}
+                  </option>
+                ))}
+              </select>
+              {active && (
+                <button type="button" className="button" onClick={() => setFilter(NO_BOARD_FILTER)}>
+                  Tout afficher
+                </button>
+              )}
+            </div>
+          )}
 
           <ScrollRegion className="panel overflow-x-auto" label="Cooldowns de métier">
             <table className="data-table cooldown-table">

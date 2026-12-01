@@ -957,6 +957,7 @@ body {
   .button:hover { background: rgb(255 255 255 / 0.1); }
   .button[aria-pressed="true"],
   .button[aria-current="true"],
+  .button[aria-current="page"],
   .button[data-active] { border-color: var(--gold); color: var(--gold); background: rgb(227 189 106 / 0.12); }
   .button[data-variant="primary"] {
     border-color: var(--gold-deep);
