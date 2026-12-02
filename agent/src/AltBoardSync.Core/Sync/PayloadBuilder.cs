@@ -49,8 +49,9 @@ public sealed class PayloadBuilder(StableFileReader reader)
     /// 7 : portefeuilles et bonnes affaires d'EZAuctioneer, erreurs d'AltBoard, runs d'Allemano Ledger (0.11.0).
     /// 8 : personnages et marchés d'EZAuctioneer au royaume vide, que l'agent écartait (0.11.1).
     /// 9 : prix de l'hôtel des ventes de NaowhForever (0.12.0). 10 : cooldowns de métier de Craft Tracker (0.13.0).
+    /// 11 : format 2.1.0 de Craft Tracker (personnages par GUID, cooldowns d'objet), que 0.13.0 ignorait (0.14.0).
     /// </summary>
-    public const string PayloadFormat = "10";
+    public const string PayloadFormat = "11";
 
     /// <summary>Lit un compte. Une erreur sur un compte n'empêche jamais la lecture des autres.</summary>
     public async Task<AccountReadResult> ReadAccountAsync(AccountSource source, CancellationToken cancellationToken = default)

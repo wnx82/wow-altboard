@@ -207,7 +207,19 @@ async function computeEconomy(db: Database, options: { marketId?: number; now: D
     db.select({ itemKey: t.vendorPrices.itemKey, price: t.vendorPrices.priceCopper }).from(t.vendorPrices),
     db.select({ itemKey: t.items.itemKey, name: t.items.name, quality: t.items.quality }).from(t.items),
     loadHoldings(db),
-    db.select().from(t.recipes),
+    // Recette à cooldown : marquée par NaowhForever, ou dont le sort a été vu en recharge par Craft Tracker
+    // (le marquage de NaowhForever est écarté quand il couvre tout un métier, voir credibleCooldowns).
+    db
+      .select({
+        spellId: t.recipes.spellId,
+        skillLine: t.recipes.skillLine,
+        outputItemId: t.recipes.outputItemId,
+        outputQuantity: t.recipes.outputQuantity,
+        // Drizzle n'écrit pas la table devant les colonnes d'un select à table unique : « in (select …) »
+        // garde chaque spell_id dans sa portée, là où un « exists … where spell_id = spell_id » serait toujours vrai.
+        cooldown: sql<boolean>`(${t.recipes.cooldown} or ${t.recipes.spellId} in (select ${t.cooldownSpells.spellId} from ${t.cooldownSpells}))`,
+      })
+      .from(t.recipes),
     db.select().from(t.recipeReagents).orderBy(asc(t.recipeReagents.spellId), asc(t.recipeReagents.itemId)),
     db
       .select({ spellId: t.characterRecipes.spellId, id: t.characters.id, name: t.characters.name, class: t.characters.class })

@@ -257,14 +257,16 @@ comme les noms d'objets. `scan` en affiche le résumé :
 Pour des prix à jour : scan à l'hôtel des ventes avec Auctionator, EZAuctioneer ou NaowhForever,
 `/reload`, puis synchroniser.
 
-Depuis 0.13.0 (format `10`), `CraftTracker.lua` (addon Craft Tracker 2.0.0) apporte les
-**cooldowns de métier** en cours : transmutations, étoffes, et tout autre recharge d'au moins deux
-heures que l'addon relève, sans liste figée ([CRAFTTRACKER-DATA-MODEL](CRAFTTRACKER-DATA-MODEL.md)).
-L'addon range ses personnages par nom (`"<Nom> - <Royaume>"`) : l'agent les rattache à ceux
-d'AltBoard du même compte, par le nom complet puis par le prénom, royaume à l'appui. Un nom
-inconnu ou porté par plusieurs personnages n'est pas transmis, avec une information (« Craft
-Tracker : 1 personnage absent d'AltBoard sur ce compte… ») qui ne rend pas la synchronisation
-partielle. Un format inconnu ou un fichier illisible donne un avertissement, sans bloquer le reste.
+Depuis 0.13.0 (format `10`), `CraftTracker.lua` (addon Craft Tracker) apporte les **cooldowns de
+métier** en cours : transmutations, étoffes, tamis à sel, et toute autre recharge d'au moins
+55 minutes que l'addon relève, sans liste figée ([CRAFTTRACKER-DATA-MODEL](CRAFTTRACKER-DATA-MODEL.md)).
+Depuis 0.14.0 (format `11`), l'agent lit le format de Craft Tracker 2.1.0, que 0.13.0 ne transmettait
+pas : personnages rangés sous leur GUID et rattachés par lui, cooldowns de sort ou d'objet. Un
+personnage encore rangé sous son nom (`"<Nom> - <Royaume>"`, Craft Tracker 2.0.x ou personnage pas
+reconnecté depuis la 2.1.0) est rattaché à celui d'AltBoard du même compte par le nom complet puis
+par le prénom, royaume à l'appui. Un personnage inconnu ou un nom porté par plusieurs personnages
+n'est pas transmis, avec une information (« Craft Tracker : 1 personnage absent d'AltBoard sur ce
+compte… ») qui ne rend pas la synchronisation partielle. Un format inconnu ou un fichier illisible donne un avertissement, sans bloquer le reste.
 La version de l'addon est lue dans son TOC. Le fichier n'est écrit par le jeu qu'à la
 déconnexion ou au `/reload` : les cooldowns ne sont jamais du temps réel.
 `scan --out <fichier>` montre ce qui serait envoyé, prix et recettes compris.

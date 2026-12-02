@@ -15,6 +15,31 @@ export const USE_TOLERANCE_SECONDS = 600;
 /** Une recharge de métier dure quelques jours au plus : au-delà, l'heure de fin est aberrante. */
 export const MAX_FUTURE_SECONDS = 30 * 86_400;
 
+/**
+ * 2^32 millisecondes, arrondies à la seconde. Le jeu mesure les recharges sur le temps écoulé depuis
+ * le démarrage du PC : une recharge commencée avant le dernier démarrage a un début « négatif » qui
+ * déborde sur 32 bits, et Craft Tracker en tire une fin 49,7 jours trop tard (constaté le 2026-12-02 :
+ * étoffe lunaire annoncée dans 52,8 jours au lieu de 3,1).
+ */
+export const CLOCK_WRAP_SECONDS = 4_294_967;
+
+/**
+ * Fin de recharge corrigée du débordement d'horloge : une fin à plus de 30 jours de l'écriture du
+ * fichier, mais à moins de 30 jours une fois les 2^32 ms retirées, l'a subi. Toute autre fin est rendue
+ * telle quelle (une fin aberrante reste écartée ensuite).
+ */
+export function unwrapExpires(expires: number, fileSeconds: number): number {
+  const gap = expires - fileSeconds;
+  return gap > MAX_FUTURE_SECONDS && gap <= CLOCK_WRAP_SECONDS + MAX_FUTURE_SECONDS ? expires - CLOCK_WRAP_SECONDS : expires;
+}
+
+/**
+ * Identifiant rangé dans spell_id : le sort, ou l'opposé de l'identifiant de l'objet pour un cooldown
+ * d'objet (le tamis à sel, Craft Tracker 2.1.0). Sorts et objets ne se confondent jamais, et aucune
+ * recette ne correspond à un identifiant négatif.
+ */
+export const cooldownSourceId = (cooldown: { spellId?: number; itemId?: number }): number => cooldown.spellId ?? -cooldown.itemId!;
+
 export type CooldownCounters = {
   cooldownImports: number;
   cooldownDuplicates: number;
@@ -29,6 +54,7 @@ type Scope = { accountId: number; machineId: number; runId: number; now: Date };
 /** Libellé de Craft Tracker comparé sans casse ni espaces superflus : « Transmutation » = « transmutation ». */
 export const normalizeLabel = (label: string) => label.trim().replace(/\s+/g, " ").toLocaleLowerCase("fr");
 
+/** spellId : identifiant de source (voir cooldownSourceId), négatif pour un objet. */
 type Entry = { characterId: number; label: string; key: string; spellId: number; icon: number | null; expiresAt: Date };
 
 /**
@@ -39,6 +65,7 @@ export async function applyCraftTracker(tx: DatabaseOrTransaction, account: Acco
   const payload = account.craftTracker;
   if (!payload) return [];
   const observedAt = new Date(payload.file.modifiedAt);
+  const fileSeconds = Math.floor(observedAt.getTime() / 1000);
   const limit = scope.now.getTime() + MAX_FUTURE_SECONDS * 1000;
 
   // Seuls les personnages déjà connus de ce compte (par AltBoard) reçoivent des cooldowns.
@@ -58,13 +85,13 @@ export async function applyCraftTracker(tx: DatabaseOrTransaction, account: Acco
     const characterId = ids.get(character.guid);
     if (characterId === undefined) continue;
     for (const cooldown of character.cooldowns) {
-      const expiresAt = fromUnix(cooldown.expires);
+      const expiresAt = fromUnix(unwrapExpires(cooldown.expires, fileSeconds));
       if (expiresAt.getTime() > limit) {
         rejected++;
         continue;
       }
       const label = cooldown.label.trim();
-      entries.push({ characterId, label, key: normalizeLabel(label), spellId: cooldown.spellId, icon: cooldown.icon ?? null, expiresAt });
+      entries.push({ characterId, label, key: normalizeLabel(label), spellId: cooldownSourceId(cooldown), icon: cooldown.icon ?? null, expiresAt });
     }
   }
   const warnings =

@@ -399,6 +399,8 @@ const recipes = z.strictObject({
 // Cooldowns de métier relevés par Craft Tracker (voir docs/CRAFTTRACKER-DATA-MODEL.md), envoyés depuis
 // l'agent 0.13.0. expires : fin de la recharge à l'heure du serveur de jeu, normalement dans le futur ;
 // une fin aberrante (au-delà de 30 jours) est écartée à l'application, sans refuser le document.
+// Chaque cooldown est celui d'un sort (spellId) ou, depuis l'agent 0.14.0 (Craft Tracker 2.1.0), d'un
+// objet (itemId : le tamis à sel) ; jamais les deux.
 const craftTracker = z.strictObject({
   file: sourceFile,
   addonVersion: text(40).optional(),
@@ -408,12 +410,17 @@ const craftTracker = z.strictObject({
         guid: z.string().regex(/^[A-Za-z0-9-]{1,64}$/),
         cooldowns: z
           .array(
-            z.strictObject({
-              label: z.preprocess(shorten(80), text(80)),
-              spellId: positiveId,
-              expires: unixSeconds,
-              icon: positiveId.optional(),
-            }),
+            z
+              .strictObject({
+                label: z.preprocess(shorten(80), text(80)),
+                spellId: positiveId.optional(),
+                itemId: positiveId.optional(),
+                expires: unixSeconds,
+                icon: positiveId.optional(),
+              })
+              .refine((cooldown) => (cooldown.spellId === undefined) !== (cooldown.itemId === undefined), {
+                message: "un sort ou un objet, l'un des deux",
+              }),
           )
           .max(50),
       }),

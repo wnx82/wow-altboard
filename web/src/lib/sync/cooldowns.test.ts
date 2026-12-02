@@ -9,10 +9,10 @@ import { createAgentToken } from "@/lib/agent-tokens";
 import { deleteAccount } from "@/lib/dashboard/delete-account";
 import { RateLimiter } from "@/lib/rate-limit";
 import { AGENT_WARNING } from "./codes";
-import { normalizeLabel } from "./cooldowns";
+import { CLOCK_WRAP_SECONDS, normalizeLabel, unwrapExpires } from "./cooldowns";
 import { handleSyncRequest } from "./handler";
 import { processSync } from "./process";
-import type { SyncPayload } from "./schema";
+import { syncPayloadSchema, type SyncPayload } from "./schema";
 
 // Document de deux comptes (tests/fixtures/payloads/two-accounts.json), complété du bloc Craft Tracker
 // que l'agent 0.13.0 tire des fixtures crafttracker-*.lua (déduites du code source de l'addon).
@@ -25,7 +25,7 @@ const HOUR = 3_600;
 const unix = (date: Date) => Math.floor(date.getTime() / 1000);
 const FILE_AT = new Date("2026-12-01T11:00:00Z");
 
-type Cooldown = { label: string; spellId: number; expires: number; icon?: number };
+type Cooldown = { label: string; spellId?: number; itemId?: number; expires: number; icon?: number };
 
 let database: TestDatabase;
 let tokenId: number;
@@ -233,7 +233,7 @@ describe("cooldowns Craft Tracker", () => {
   test("un personnage d'un autre compte n'est jamais rattaché ; une fin aberrante est écartée et signalée", async () => {
     const result = await sync(
       payload({
-        [ELODIE]: [{ label: "Transmutation", spellId: 17187, expires: unix(NOW) + 40 * 86_400 }],
+        [ELODIE]: [{ label: "Transmutation", spellId: 17187, expires: unix(NOW) + 100 * 86_400 }],
         [MARTA]: [{ label: "Transmutation", spellId: 11479, expires: unix(NOW) + HOUR }],
       }),
     );
@@ -243,6 +243,44 @@ describe("cooldowns Craft Tracker", () => {
     assert.deepEqual([imported.charactersCount, imported.cooldownsCount], [1, 0]);
     const errors = (await database.db.select({ code: t.syncErrors.code, message: t.syncErrors.message }).from(t.syncErrors)).filter((row) => row.message.startsWith("Craft Tracker"));
     assert.deepEqual(errors, [{ code: AGENT_WARNING, message: "Craft Tracker : 1 fin de recharge à plus de 30 jours, ignorée (horloge du jeu ?)." }]);
+  });
+
+  test("une fin décalée de 2^32 ms (PC redémarré pendant la recharge) est corrigée", async () => {
+    const real = unix(FILE_AT) + 3 * 86_400 + 2 * HOUR;
+    // Cas relevé le 2026-12-02 : étoffe lunaire à 52,8 jours, 3,1 une fois corrigée.
+    assert.equal(unwrapExpires(1_800_781_262, unix(new Date("2026-12-02T13:23:49Z"))), 1_800_781_262 - CLOCK_WRAP_SECONDS);
+    // Fin normale, ou trop lointaine même corrigée : rendue telle quelle.
+    assert.equal(unwrapExpires(real, unix(FILE_AT)), real);
+    assert.equal(unwrapExpires(unix(FILE_AT) + 100 * 86_400, unix(FILE_AT)), unix(FILE_AT) + 100 * 86_400);
+
+    const result = await sync(payload({ [ELODIE]: [{ label: "Etoffe lunaire", spellId: 18560, expires: real + CLOCK_WRAP_SECONDS }] }));
+    assert.equal(result.status, "success");
+    assert.deepEqual(await state(), [[ELODIE, 18560, real]]);
+    assert.equal((await groups())[0].duration, 3 * 86_400 + 2 * HOUR);
+  });
+
+  test("Craft Tracker 2.1.0 : un cooldown d'objet (tamis à sel) est rangé sous l'opposé de son identifiant", async () => {
+    const saltShaker = { label: "Tamis à sel", itemId: 15846, expires: unix(NOW) + 70 * HOUR, icon: 133849 };
+    const result = await sync(payload({ [ELODIE]: [saltShaker, { label: "Transmutation : Fer en or", spellId: 11479, expires: unix(NOW) + HOUR }] }));
+
+    assert.deepEqual([result.cooldownEntries, result.cooldownUses], [2, 2]);
+    assert.deepEqual(await state(), [
+      [ELODIE, -15846, unix(NOW) + 70 * HOUR],
+      [ELODIE, 11479, unix(NOW) + HOUR],
+    ]);
+    assert.deepEqual(
+      (await groups()).map((group) => [group.label, group.spells]),
+      [
+        ["Tamis à sel", [-15846]],
+        ["Transmutation : Fer en or", [11479]],
+      ],
+    );
+
+    // Un cooldown est un sort ou un objet, jamais les deux ni aucun.
+    const parse = (cooldown: Record<string, unknown>) => syncPayloadSchema.safeParse(payload({ [ELODIE]: [cooldown as Cooldown] })).success;
+    assert.equal(parse(saltShaker), true);
+    assert.equal(parse({ ...saltShaker, spellId: 19566 }), false);
+    assert.equal(parse({ label: "Rien", expires: unix(NOW) }), false);
   });
 
   test("la durée apprise ne fait que croître", async () => {

@@ -59,7 +59,8 @@ describe("tableau des cooldowns de l'accueil", () => {
   test("sans recette connue ni prix, les colonnes de valeur restent vides", async () => {
     const { rows } = await load();
     const salt = find(rows, "Ægir", "Tamis à sel")!;
-    assert.equal(salt.spellId, 19566);
+    // Objet (tamis à sel, Craft Tracker 2.1.0) : aucun sort.
+    assert.equal(salt.spellId, null);
     assert.equal(salt.profitCopper, null);
     assert.equal(salt.costCopper, null);
     assert.deepEqual(salt.reagents, []);

@@ -119,10 +119,11 @@ export function chooseRecipe<C extends RecipeChoice>(choices: readonly C[]): C |
 }
 
 /**
- * Craft Tracker ne suit que les recharges d'au moins deux heures : deux utilisations d'un même
- * cooldown plus rapprochées sont un doublon, jamais un cycle.
+ * Craft Tracker 2.1.0 ne suit que les recharges d'au moins 55 minutes (deux heures en 2.0.x) : les
+ * transmutations d'une heure de WoW Forever en sont. Deux utilisations d'un même cooldown plus
+ * rapprochées sont un doublon, jamais un cycle.
  */
-export const MIN_CYCLE_SECONDS = 7_200;
+export const MIN_CYCLE_SECONDS = 55 * 60;
 
 export type ObservedUse = { groupKey: string; characterId: number; expiresAt: Date };
 

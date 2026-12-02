@@ -229,11 +229,15 @@ public sealed record CraftTrackerPayload(SourceFilePayload File, IReadOnlyList<C
 public sealed record CharacterCooldownsPayload(string Guid, IReadOnlyList<CooldownPayload> Cooldowns);
 
 /// <summary>
-/// Un cooldown : libellé de l'addon (localisé, partagé par les recettes au même cooldown), dernier sort
-/// vu, heure de fin à l'heure du serveur de jeu (secondes Unix), icône (identifiant de fichier).
+/// Un cooldown : libellé affiché par l'addon (localisé ; celui du groupe quand plusieurs recettes
+/// partagent la recharge), heure de fin à l'heure du serveur de jeu (secondes Unix), icône (identifiant
+/// de fichier). Soit SpellId (sort de la recette), soit ItemId (objet à recharge, le tamis à sel : Craft
+/// Tracker 2.1.0, format 11).
 /// </summary>
-public sealed record CooldownPayload(string Label, int SpellId, long Expires)
+public sealed record CooldownPayload(string Label, long Expires)
 {
+    public int? SpellId { get; init; }
+    public int? ItemId { get; init; }
     public int? Icon { get; init; }
 }
 

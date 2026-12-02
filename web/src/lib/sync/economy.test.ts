@@ -7,6 +7,7 @@ import * as t from "@/db/schema";
 import { countRows, openTestDatabase, type TestDatabase } from "@/db/testing";
 import { createAgentToken } from "@/lib/agent-tokens";
 import { RateLimiter } from "@/lib/rate-limit";
+import { credibleCooldowns } from "./economy";
 import { handleSyncRequest } from "./handler";
 import { processSync } from "./process";
 import type { AccountPayload, SyncPayload } from "./schema";
@@ -238,6 +239,42 @@ describe("recettes NaowhForever", () => {
     assert.equal((await recipesOf(MAGE)).length, 2);
     // La recette reste connue du catalogue : un autre personnage peut la connaître.
     assert.equal(await count(t.recipes), spells.length);
+  });
+
+  test("credibleCooldowns : un métier marqué à plus de moitié n'a plus de recette à cooldown", () => {
+    const recipe = (spellId: number, skillLine: number | undefined, cooldown: boolean) => ({ spellId, skillLine, cooldown });
+    const kept = credibleCooldowns([
+      // Couture : 4 marquées sur 5, faux positifs du temps de recharge global.
+      recipe(2385, 197, true),
+      recipe(2386, 197, true),
+      recipe(2387, 197, true),
+      recipe(18560, 197, true),
+      recipe(2389, 197, false),
+      // Alchimie : 1 transmutation sur 3, vraie recette à cooldown.
+      recipe(17187, 171, true),
+      recipe(2329, 171, false),
+      recipe(2330, 171, false),
+      // Métier sans ligne connue : 3 marquées sur 3, trop peu pour juger, gardées.
+      recipe(7, undefined, true),
+      recipe(8, undefined, true),
+      recipe(9, undefined, true),
+    ]);
+    assert.deepEqual(
+      kept.map((r) => [r.spellId, r.cooldown]),
+      [[2385, false], [2386, false], [2387, false], [18560, false], [2389, false], [17187, true], [2329, false], [2330, false], [7, true], [8, true], [9, true]],
+    );
+  });
+
+  test("les marquages NaowhForever de tout un métier ne font pas des recettes à cooldown", async () => {
+    const payload = clone();
+    for (const r of account(payload).recipes!.characters[0].recipes) r.cooldown = r.skillLine === 197;
+
+    await sync(payload);
+
+    const flagged = await database.db.select({ spellId: t.recipes.spellId }).from(t.recipes).where(eq(t.recipes.cooldown, true));
+    assert.deepEqual(flagged, []);
+    // Liste identique reçue de nouveau : rien n'est réappliqué.
+    assert.equal((await sync(payload)).recipeCharacters, 0);
   });
 
   test("un personnage inconnu d'AltBoard ne reçoit rien", async () => {

@@ -153,7 +153,7 @@ reçus, sans liste figée ni durée codée en dur. Heures en UTC.
 | `cooldown_imports` | `id` ; unique `(account_id, machine_id, file_hash)` | Un fichier `CraftTracker.lua` reçu : compte (supprimé avec lui), machine, synchronisation (null si purgée), empreinte et date du fichier, version de l'addon, personnages et cooldowns reçus, utilisations déduites. Un même fichier d'un même PC n'est importé qu'une fois |
 | `cooldown_groups` | `id` | Un cooldown partagé : libellé (le premier reçu), durée apprise en secondes (null tant qu'inconnue ; ne fait que croître, c'est un minimum) |
 | `cooldown_group_labels` | `label` | Libellé normalisé (casse, espaces) de l'addon, dans chaque langue de client, et son groupe |
-| `cooldown_spells` | `spell_id` | Sort vu en recharge, son groupe, son icône, première et dernière réception. Deux groupes qui se révèlent identiques (même sort sous deux libellés) sont fusionnés dans le plus ancien |
+| `cooldown_spells` | `spell_id` | Sort vu en recharge, son groupe, son icône, première et dernière réception. Deux groupes qui se révèlent identiques (même sort sous deux libellés) sont fusionnés dans le plus ancien. Un objet à recharge (le tamis à sel, site 0.42.0) y est rangé sous l'opposé de son identifiant d'objet (`-15846`), comme dans `character_cooldowns` et `cooldown_uses` |
 | `character_cooldowns` | `(character_id, spell_id)` | Dernière fin de recharge connue d'un personnage pour un sort, heure du fichier qui l'a donnée, machine. Ne recule jamais, quel que soit le PC |
 | `cooldown_uses` | `id` ; unique `(character_id, spell_id, expires_at)` | Une utilisation déduite : nouvelle fin de recharge. Deux fins du même groupe à moins de 10 minutes (deux PC) ne font qu'une utilisation |
 

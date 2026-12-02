@@ -93,4 +93,19 @@ describe("centre de production", () => {
     assert.deepEqual(stats.ranks, []);
     assert.equal(stats.summary.days.length, 31);
   });
+
+  test("moteur économique : une recette vue en recharge par Craft Tracker reste à cooldown sans marquage NaowhForever", async () => {
+    const later = new Date(LATER.getTime() + HOUR * 1000);
+    const next = cooldownDocument();
+    next.generatedAt = later.toISOString();
+    // Marquages de NaowhForever écartés (ou absents) : Craft Tracker seul dit quelles recettes ont une recharge.
+    for (const character of next.accounts[0].recipes!.characters) for (const recipe of character.recipes) recipe.cooldown = false;
+    const [token] = await database.db.select({ id: t.agentTokens.id }).from(t.agentTokens);
+    assert.equal((await processSync(database.db, next, { tokenId: token.id, requestId: "test", now: later })).status, "success");
+
+    const economy = (await loadEconomy(database.db, { now: later }))!;
+    const flag = (spellId: number) => economy.recipes.find((recipe) => recipe.spellId === spellId)?.cooldown;
+    // Arcanite et vrai-argent : vus en recharge. Barre d'or : jamais vue, plus marquée.
+    assert.deepEqual([flag(17187), flag(11480), flag(11479), flag(2963)], [true, true, false, false]);
+  });
 });

@@ -8,8 +8,8 @@ using AltBoardSync.Core.Sync;
 
 namespace AltBoardSync.Tests;
 
-// Fixtures crafttracker-*.lua : déduites du code source de Craft Tracker 2.0.0 (Core.lua), aucun fichier
-// réel n'existant encore. Voir docs/CRAFTTRACKER-DATA-MODEL.md.
+// Fixtures crafttracker-fr.lua et -en.lua : déduites du code source de Craft Tracker 2.0.0 (Core.lua) ;
+// crafttracker-2.1-fr.lua : calquée sur de vrais fichiers de la 2.1.0 (noms et GUID fictifs). Voir docs/CRAFTTRACKER-DATA-MODEL.md.
 public class CraftTrackerReaderTests
 {
     [Fact]
@@ -23,7 +23,8 @@ public class CraftTrackerReaderTests
         Assert.Equal(("Alpha", ""), (alpha.Name, alpha.Realm));
         // « Transmutation » sans l'espace finale du client français ; triés par libellé.
         Assert.Equal(["Transmutation", "Étoffe lunaire"], alpha.Cooldowns.Select(c => c.Label));
-        Assert.Equal(new CooldownPayload("Transmutation", 17187, 1796150000) { Icon = 136243 }, alpha.Cooldowns[0]);
+        Assert.Equal(new CooldownPayload("Transmutation", 1796150000) { SpellId = 17187, Icon = 136243 }, alpha.Cooldowns[0]);
+        Assert.Null(alpha.Guid);
         Assert.Equal(("Charlie", "Royaume Fictif"), (characters[2].Name, characters[2].Realm));
         Assert.Empty(characters[2].Cooldowns);
 
@@ -70,7 +71,7 @@ public class CraftTrackerReaderTests
     public void Characters_are_attached_by_full_name_then_first_name_with_the_realm_as_tie_breaker()
     {
         var tracked = CraftTrackerReader.Read(Fixture.Parse("crafttracker-fr.lua"), [])!.ToList();
-        tracked.Add(new CraftTrackerCharacter("Delta - ", "Delta", "", [new CooldownPayload("Transmutation", 11480, 1796100000)]));
+        tracked.Add(new CraftTrackerCharacter("Delta - ", null, "Delta", "", [new CooldownPayload("Transmutation", 1796100000) { SpellId = 11480 }]));
         var notices = new List<string>();
 
         var attached = CraftTrackerReader.Attach(
@@ -86,8 +87,8 @@ public class CraftTrackerReaderTests
             notices);
 
         Assert.Equal(["Player-1-0000000A", "Player-1-0000000B", "Player-1-0000000C"], attached.Select(c => c.Guid));
-        Assert.Equal([17187, 18560], attached[0].Cooldowns.Select(c => c.SpellId));
-        Assert.Equal([11479], attached[1].Cooldowns.Select(c => c.SpellId));
+        Assert.Equal([17187, 18560], attached[0].Cooldowns.Select(c => c.SpellId!.Value));
+        Assert.Equal([11479], attached[1].Cooldowns.Select(c => c.SpellId!.Value));
         Assert.Empty(attached[2].Cooldowns);
         Assert.Equal(
             [
@@ -98,18 +99,84 @@ public class CraftTrackerReaderTests
     }
 
     [Fact]
-    public void Two_keys_of_one_character_keep_the_latest_end_per_label()
+    public void Two_keys_of_one_character_keep_the_latest_end_per_spell()
     {
         var attached = CraftTrackerReader.Attach(
             [
-                new CraftTrackerCharacter("Alpha - Royaume", "Alpha", "Royaume", [new CooldownPayload("Transmutation", 17187, 1796000000)]),
-                new CraftTrackerCharacter("Alpha - ", "Alpha", "", [new CooldownPayload("Transmutation", 11479, 1796100000), new CooldownPayload("Étoffe lunaire", 18560, 1795000000)]),
+                // Clé d'avant le build 71037 (royaume relevé), puis clé GUID de Craft Tracker 2.1.0.
+                new CraftTrackerCharacter("Alpha - Royaume", null, "Alpha", "Royaume", [
+                    new CooldownPayload("Transmutation", 1796000000) { SpellId = 17187 },
+                    new CooldownPayload("Étoffe lunaire", 1795000000) { SpellId = 18560 },
+                ]),
+                new CraftTrackerCharacter("Player-1-0000000A", "Player-1-0000000A", "Alpha Fictive", "", [new CooldownPayload("Transmutation", 1796100000) { SpellId = 17187 }]),
             ],
             [Character("Player-1-0000000A", "Alpha Fictive", "Royaume")],
             []);
 
         var cooldowns = Assert.Single(attached).Cooldowns;
-        Assert.Equal([("Transmutation", 11479, 1796100000L), ("Étoffe lunaire", 18560, 1795000000L)], cooldowns.Select(c => (c.Label, c.SpellId, c.Expires)));
+        Assert.Equal([("Transmutation", 17187, 1796100000L), ("Étoffe lunaire", 18560, 1795000000L)], cooldowns.Select(c => (c.Label, c.SpellId!.Value, c.Expires)));
+    }
+
+    [Fact]
+    public void Version_2_1_file_is_read_by_guid_with_spell_and_item_cooldowns()
+    {
+        var warnings = new List<string>();
+        var characters = CraftTrackerReader.Read(Fixture.Parse("crafttracker-2.1-fr.lua"), warnings)!;
+
+        Assert.Equal(["Bravo - ", "Player-9999-0000000A", "Player-9999-0000000F"], characters.Select(c => c.Key));
+        var alpha = characters[1];
+        Assert.Equal(("Player-9999-0000000A", "Alpha Fictive", ""), (alpha.Guid, alpha.Name, alpha.Realm));
+        // Libellé affiché par l'addon : celui du groupe quand les transmutations finissent ensemble, sinon
+        // le nom du sort ; le tamis à sel est un objet. Fin d'origine, même décalée de 2^32 ms (le site corrige).
+        Assert.Equal(
+            [
+                new CooldownPayload("Etoffe lunaire", 1800781262) { SpellId = 18560, Icon = 132149 },
+                new CooldownPayload("Tamis à sel", 1796200000) { ItemId = 15846, Icon = 133849 },
+                new CooldownPayload("Transmutation", 1796150000) { SpellId = 17187, Icon = 136243 },
+                new CooldownPayload("Transmutation : Fer en or", 1796003600) { SpellId = 11479, Icon = 136243 },
+            ],
+            alpha.Cooldowns);
+
+        // Personnage pas encore reconnecté depuis la mise à jour : clé « Prénom - », cooldowns au nouveau format.
+        var bravo = characters[0];
+        Assert.Equal((null, "Bravo", ""), (bravo.Guid, bravo.Name, bravo.Realm));
+        Assert.Equal([("Transmutation : Mithril en vrai-argent", 11480)], bravo.Cooldowns.Select(c => (c.Label, c.SpellId!.Value)));
+        Assert.Equal(("Inconnu Fictif", 0), (characters[2].Name, characters[2].Cooldowns.Count));
+
+        // Genre inconnu, fin en texte.
+        Assert.Equal(["Craft Tracker : 2 entrées incomplètes ou mal formées, ignorées."], warnings);
+    }
+
+    [Fact]
+    public void Version_2_1_characters_are_attached_by_guid_and_old_keys_by_name()
+    {
+        var tracked = CraftTrackerReader.Read(Fixture.Parse("crafttracker-2.1-fr.lua"), [])!;
+        var notices = new List<string>();
+
+        var attached = CraftTrackerReader.Attach(
+            tracked,
+            [
+                // Même nom que le personnage de la clé GUID, autre GUID : seul le GUID compte.
+                Character("Player-9999-0000000A", "Alpha Fictive", ""),
+                Character("Player-9999-0000000B", "Alpha Fictive", ""),
+                Character("Player-9999-0000000C", "Bravo Fictif", ""),
+            ],
+            notices);
+
+        Assert.Equal(["Player-9999-0000000A", "Player-9999-0000000C"], attached.Select(c => c.Guid));
+        Assert.Equal([18560, null, 17187, 11479], attached[0].Cooldowns.Select(c => c.SpellId));
+        Assert.Equal([null, 15846, null, null], attached[0].Cooldowns.Select(c => c.ItemId));
+        Assert.Equal([11480], attached[1].Cooldowns.Select(c => c.SpellId!.Value));
+        Assert.Equal(["Craft Tracker : 1 personnage absent d'AltBoard sur ce compte (Inconnu Fictif) : ses cooldowns ne sont pas transmis."], notices);
+    }
+
+    [Fact]
+    public void An_item_cooldown_is_sent_with_its_item_id_and_without_spell_id()
+    {
+        var payload = new CooldownPayload("Tamis à sel", 1796200000) { ItemId = 15846, Icon = 133849 };
+        using var json = JsonDocument.Parse(JsonSerializer.Serialize(payload, SyncJsonContext.Default.CooldownPayload));
+
+        Assert.Equal(["label", "expires", "itemId", "icon"], json.RootElement.EnumerateObject().Select(p => p.Name));
     }
 
     [Fact]
@@ -141,7 +208,7 @@ public class CraftTrackerReaderTests
         var tracker = result.Payload!.CraftTracker!;
         Assert.Equal("2.0.0", tracker.AddonVersion);
         Assert.EndsWith($":{tracker.File.Hash}", result.Fingerprint);
-        Assert.StartsWith("10:", result.Fingerprint);
+        Assert.StartsWith($"{PayloadBuilder.PayloadFormat}:", result.Fingerprint);
         Assert.Contains(result.Payload.Notices!, n => n.Contains("(Personne)", StringComparison.Ordinal));
 
         using var json = JsonDocument.Parse(JsonSerializer.Serialize(result.Payload, SyncJsonContext.Default.AccountPayload));

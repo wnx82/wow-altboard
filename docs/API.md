@@ -322,29 +322,35 @@ personnages qu'AltBoard connaît sur ce compte y figurent, désignés par leur G
 ```json
 "craftTracker": {
   "file": { "hash": "<SHA-256>", "modifiedAt": "2026-12-01T11:00:00+00:00", "size": 812 },
-  "addonVersion": "2.0.0",
+  "addonVersion": "2.1.0",
   "characters": [
     { "guid": "Player-9999-00000001",
-      "cooldowns": [{ "label": "Transmutation", "spellId": 17187, "expires": 1796150000, "icon": 136243 }] }
+      "cooldowns": [
+        { "label": "Transmutation", "expires": 1796150000, "spellId": 17187, "icon": 136243 },
+        { "label": "Tamis à sel", "expires": 1796200000, "itemId": 15846, "icon": 133849 } ] }
   ]
 }
 ```
 
-- `label` : libellé localisé du cooldown tel que l'addon le range (« Transmutation », « Transmute »),
-  80 caractères au plus ; `spellId` : dernier sort utilisé du groupe ; `expires` : fin de la recharge
-  en secondes Unix, horloge du serveur de jeu ; `icon` : fichier d'icône, facultatif.
+- `label` : libellé localisé du cooldown tel que l'addon l'affiche (« Transmutation », « Transmute »,
+  « Transmutation : Fer en or »), 80 caractères au plus ; `spellId` : sort de la recette (le dernier
+  parcouru pour un groupe), ou `itemId` : objet à recharge (le tamis à sel, agent 0.14.0 et site
+  0.42.0), l'un des deux exactement ; `expires` : fin de la recharge en secondes Unix, horloge du
+  serveur de jeu ; `icon` : fichier d'icône, facultatif.
   `addonVersion` : version lue dans le TOC de l'addon, facultative. 200 personnages, 50 cooldowns
   chacun au plus. Une autre forme fait refuser le document (422 `invalid_payload`). Format et sens des
   champs : [CRAFTTRACKER-DATA-MODEL](CRAFTTRACKER-DATA-MODEL.md).
 - Un fichier déjà reçu de ce PC pour ce compte (même `hash`) n'est pas réimporté. Une fin de
   recharge ne recule jamais : un fichier plus ancien, venu du même PC ou d'un autre, ne remplace pas
   une fin plus tardive. Un GUID d'un autre compte est ignoré.
-- Une fin de recharge à plus de 30 jours de l'heure du serveur est ignorée, avec un avertissement
-  (« Craft Tracker : N fin(s) de recharge à plus de 30 jours, ignorée(s) ») qui rend la
-  synchronisation partielle.
+- Une fin de recharge décalée de 2^32 ms (PC redémarré pendant la recharge, site 0.42.0) est
+  corrigée. Toute autre fin à plus de 30 jours de l'heure du serveur est ignorée, avec un
+  avertissement (« Craft Tracker : N fin(s) de recharge à plus de 30 jours, ignorée(s) ») qui rend
+  la synchronisation partielle.
 - La réponse ajoute `cooldownImports` (fichiers importés), `cooldownDuplicates` (fichiers déjà
   reçus), `cooldownEntries` (cooldowns reçus) et `cooldownUses` (utilisations déduites).
-- Compatibilité : un serveur antérieur au site 0.39.0 refuse ce champ (schéma strict).
+- Compatibilité : un serveur antérieur au site 0.39.0 refuse ce champ (schéma strict), un serveur
+  antérieur au site 0.42.0 refuse un cooldown d'objet (`itemId`).
 
 Le schéma complet, avec ses bornes, est `web/src/lib/sync/schema.ts` ; son miroir côté agent est
 `agent/src/AltBoardSync.Core/Sync/SyncPayload.cs`. Le fichier

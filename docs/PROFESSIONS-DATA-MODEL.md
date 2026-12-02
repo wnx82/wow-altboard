@@ -45,6 +45,14 @@ Bloc `recipes` du compte (voir [API](API.md)) : par personnage (GUID), la liste 
 - `character_recipe_sources` : date et empreinte du dernier fichier appliqué ; un fichier plus
   ancien ou identique ne change rien.
 - Seuls les personnages déjà connus (par `AltBoard.lua`) reçoivent des recettes.
+- `cooldown` (site 0.42.0) : NaowhForever marque une recette dès que le jeu la donne en recharge
+  quand il relève la fenêtre de métier, et ne retire jamais ce marquage. Relevée pendant le temps de
+  recharge global d'un craft (1,5 s), une fenêtre entière est marquée (constaté le 2026-12-02 :
+  102 recettes de couture sur 102). Quand au moins 4 recettes d'un métier d'un personnage, et plus
+  de la moitié, sont marquées, aucune n'est retenue comme recette à cooldown (`credibleCooldowns`).
+  L'empreinte porte sur les marquages retenus : une liste reçue avant ce filtre est réappliquée une
+  fois. Le moteur économique tient aussi pour recette à cooldown toute recette dont Craft Tracker a
+  vu le sort en recharge (`cooldown_spells`).
 
 ## Limites
 

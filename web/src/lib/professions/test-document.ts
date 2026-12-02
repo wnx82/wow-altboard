@@ -49,7 +49,8 @@ export function cooldownDocument(): SyncPayload {
     characters: [
       { guid: ELODIE, cooldowns: [{ label: "Transmutation", spellId: 17187, expires: unix(NOW) - 2 * HOUR, icon: 136243 }] },
       { guid: ZOE, cooldowns: [{ label: "Transmutation", spellId: 11480, expires: unix(FILE_AT) + 23 * HOUR, icon: 136243 }] },
-      { guid: AEGIR, cooldowns: [{ label: "Tamis à sel", spellId: 19566, expires: unix(NOW) - 5 * HOUR }] },
+      // Craft Tracker 2.1.0 relève le tamis à sel comme objet.
+      { guid: AEGIR, cooldowns: [{ label: "Tamis à sel", itemId: 15846, expires: unix(NOW) - 5 * HOUR }] },
     ],
   };
   return payload;

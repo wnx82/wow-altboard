@@ -1303,6 +1303,9 @@ export const cooldownGroupLabels = pgTable(
 );
 
 // Sorts vus en recharge, chacun dans son groupe. icon : identifiant de fichier de l'icône du sort.
+// spell_id est l'identifiant de la source : un sort, ou l'opposé de l'identifiant d'un objet à recharge
+// (le tamis à sel, -15846, relevé par Craft Tracker 2.1.0). Il en va de même dans character_cooldowns
+// et cooldown_uses.
 export const cooldownSpells = pgTable(
   "cooldown_spells",
   {

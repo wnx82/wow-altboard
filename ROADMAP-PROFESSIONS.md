@@ -23,22 +23,27 @@ rentabilité et production quotidienne, intégré au site (`web/`) et à l'agent
 | Notifications sortantes vers n8n | Webhook | `app_settings`, `notification_state` | Complet, événements à ajouter |
 | Export Excel | Écriture XLSX maison | `lib/xlsx` | Complet, feuilles à ajouter |
 
-### Ce que Craft Tracker 2.0.0 apporte
+### Ce que Craft Tracker apporte
 
-`CraftTrackerDB.chars["<Nom> - <Royaume>"].cooldowns["<libellé>"] = { spellID, icon, expires }` :
-pour chaque personnage, les cooldowns de métier de **2 heures ou plus** en cours ou passés, avec
-l'heure de fin donnée par le serveur de jeu (`GetServerTime`), donc valable même WoW fermé.
+2.0.0 : `CraftTrackerDB.chars["<Nom> - <Royaume>"].cooldowns["<libellé>"] = { spellID, icon, expires }`.
+2.1.0 (mise à jour le 2026-12-02, format confirmé sur de vrais fichiers) :
+`CraftTrackerDB.chars["<GUID>"] = { name, cooldowns["spell:<id>" | "item:<id>"] = { kind, sourceID, name, group, icon, expires } }`.
+Pour chaque personnage, les cooldowns de métier de **55 minutes ou plus** (2 heures en 2.0.0) en
+cours ou passés, tamis à sel compris (objet), avec l'heure de fin donnée par le serveur de jeu
+(`GetServerTime`), donc valable même WoW fermé.
 
 ### Limites réelles de Craft Tracker (constatées dans son code source)
 
 | # | Limite | Conséquence | Contournement retenu |
 |---|---|---|---|
 | L1 | Pas d'historique : seul l'état courant est gardé | Pas de journal des crafts | Chaque nouvelle heure de fin = une utilisation du cooldown (`cooldown_uses`), déduite côté serveur |
-| L2 | Clé de personnage = `UnitName - GetRealmName`, sans GUID ; le royaume est vide depuis le build 71037 | Rattachement par nom | L'agent rattache au GUID d'AltBoard du même compte : nom exact, sinon prénom unique ; ambiguïté = ignoré avec information |
+| L2 | 2.0.x : clé de personnage = `UnitName - GetRealmName`, sans GUID ; le royaume est vide depuis le build 71037 | Rattachement par nom | **Levée en 2.1.0** : clé = GUID, rattachement direct (agent 0.14.0). Clé « Prénom - » restante (personnage pas reconnecté) : nom exact, sinon prénom unique ; ambiguïté = ignoré avec information |
 | L3 | Clé de cooldown = libellé **localisé** (« Transmutation » / « Transmute ») | Regroupement dépendant de la langue | Regroupement appris : libellés et sorts reliés (`cooldown_groups`, `cooldown_group_labels`, `cooldown_spells`), indépendant de la langue |
 | L4 | Durée du cooldown non enregistrée (seulement l'heure de fin) | Projections 7 et 30 jours impossibles directement | Durée apprise : borne basse `max(fin − écriture du fichier)` ; projections marquées « estimation » |
 | L5 | Aucun horodatage d'observation | Fraîcheur inconnue | Date d'écriture du fichier + `lastSeen` d'AltBoard pour détecter un personnage joué depuis |
-| L6 | Seuls les cooldowns ≥ 2 h, détectés pendant que la fenêtre de métier est ouverte (ou recette vue dans cette fenêtre) | Le tamis à sel (objet, hors fenêtre de métier) n'est probablement pas relevé | Vérification en jeu demandée (voir PROF-11) ; sinon non couvert |
+| L6 | 2.0.x : seuls les cooldowns ≥ 2 h, détectés pendant que la fenêtre de métier est ouverte (ou recette vue dans cette fenêtre) | Tamis à sel et transmutations d'une heure non relevés | **Levée en 2.1.0** : seuil de 55 min, tamis à sel relevé depuis les sacs (objet 15846) ; site 0.42.0 et agent 0.14.0 |
+| L9 | Fin de recharge trop tard de 2^32 ms (49,7 jours) quand le PC a redémarré pendant la recharge (horloge du jeu sur 32 bits) | Étoffe lunaire annoncée à 52,8 jours au lieu de 3,1 (premier vrai fichier) | Corrigée par le site 0.42.0 (`unwrapExpires`) |
+| L10 | NaowhForever marque « cooldown » toute une fenêtre de métier relevée pendant le temps de recharge global d'un craft, sans jamais l'effacer | 102 recettes de couture en « état inconnu » | Site 0.42.0 : métier marqué à plus de moitié (4 recettes au moins) = marquages ignorés (`credibleCooldowns`) ; sorts vus par Craft Tracker = recettes à cooldown |
 | L7 | Pas de recettes, de composants, de rangs de métier, de récoltes | — | Déjà couverts par AltBoard et NaowhForever, sauf les récoltes |
 | L8 | Pas de spécialisation de métier (transmutation, armurerie, gnome/gobelin…) | — | Non couvert |
 
@@ -58,13 +63,14 @@ installés ; aucun ne journalise les crafts).
 | 2 | PROF-13 à PROF-19 : centre de production, rentabilité, liste de courses, statistiques | Fait (dc94637), déployé le 2026-12-01 |
 | 3 | PROF-20 à PROF-23, PROF-27, PROF-28 : notifications, API, exports, récoltes, documentation, release | Fait (5c68309), déployé le 2026-12-01 ; PROF-23 abandonné |
 | — | PROF-24 : addon complémentaire | Abandonné (décision du 2026-12-01) |
+| 4 | Premiers vrais fichiers : Craft Tracker 2.1.0 (agent 0.14.0), tamis à sel, débordement d'horloge, faux marquages NaowhForever (site 0.42.0) | Fait le 2026-12-02 |
 
 ## Tableau de bord
 
 | ID | Tâche | Priorité | Complexité | Statut |
 |---|---|---|---|---|
 | PROF-01 | Audit du projet existant | P0 | M | Fait |
-| PROF-02 | Audit de Craft Tracker et des SavedVariables | P0 | M | Fait (code source) ; fichier réel en attente |
+| PROF-02 | Audit de Craft Tracker et des SavedVariables | P0 | M | Fait : code source 2.0.0, puis vrais fichiers 2.1.0 (2026-12-02) |
 | PROF-03 | Analyse des API WoW Forever | P0 | S | Fait |
 | PROF-04 | Définition du modèle de données | P0 | M | Fait |
 | PROF-05 | Migrations PostgreSQL | P0 | M | Fait (lot 1) |
@@ -73,7 +79,7 @@ installés ; aucun ne journalise les crafts).
 | PROF-08 | Historique des crafts | P0 | L | Partiel : utilisations des cooldowns ; crafts réels sans source |
 | PROF-09 | Moteur générique de cooldowns | P0 | M | Fait (lot 1) |
 | PROF-10 | Gestion des cooldowns partagés | P0 | M | Fait (lot 1) |
-| PROF-11 | Surveillance du tamis à sel | P0 | S | Moteur prêt ; vérification en jeu requise |
+| PROF-11 | Surveillance du tamis à sel | P0 | S | Fait : relevé par Craft Tracker 2.1.0, transmis (agent 0.14.0, site 0.42.0) ; pas encore vu dans un vrai fichier |
 | PROF-12 | Dashboard principal | P0 | L | Fait (lot 1) |
 | PROF-13 | Pages métiers et personnages | P1 | M | Fait (lot 2) |
 | PROF-14 | Catalogue des recettes | P1 | M | Fait pour les recettes apprises ; non apprises sans référentiel |
@@ -115,14 +121,16 @@ installés ; aucun ne journalise les crafts).
 - **Description** : lire le code source de Craft Tracker 2.0.0 (MalkDev) et son format de sauvegarde.
 - **Objectifs** : savoir ce qui est réellement relevé, et comment.
 - **Dépendances** : aucune. **Priorité** : P0. **Complexité** : M.
-- **Statut** : fait sur le code source. Aucun `CraftTracker.lua` n'existe encore sur ce PC (addon
-  installé le 2026-12-01 à 17:21, aucune déconnexion depuis).
+- **Statut** : fait. Code source 2.0.0 le 2026-12-01 ; premiers vrais fichiers le 2026-12-02, écrits
+  par Craft Tracker **2.1.0** (mis à jour le matin même) après ouverture des fenêtres Alchimie et
+  Couture : nouveau format (clé GUID, cooldowns `spell:<id>`/`item:<id>`), que l'agent 0.13.0 ne
+  transmettait pas. Lot 4 : agent 0.14.0, site 0.42.0.
 - **Critères d'acceptation** : format documenté, limites listées, fixture conforme au code.
 - **Fichiers concernés** : `docs/CRAFTTRACKER-DATA-MODEL.md`, `tests/fixtures/crafttracker-*.lua`.
 - **Tests nécessaires** : lecture des fixtures par l'agent.
-- **Risques** : fixtures déduites du code, pas d'un fichier réel ; à confronter au premier vrai
-  fichier (voir « Actions en jeu »).
-- **Résultats** : limites L1 à L8 ci-dessus.
+- **Risques** : un futur changement de format de l'addon ; un format inconnu donne un avertissement.
+- **Résultats** : limites L1 à L10 ci-dessus. Le premier vrai fichier a révélé le format 2.1.0 (L2
+  et L6 levées), le débordement d'horloge (L9) et, en regard, les faux marquages de NaowhForever (L10).
 
 ### PROF-03 — Analyse des API WoW Forever
 
@@ -235,8 +243,10 @@ installés ; aucun ne journalise les crafts).
 
 - **Description** : cooldown d'objet (Tamis à sel, sort d'utilisation 19566).
 - **Dépendances** : PROF-09. **Priorité** : P0. **Complexité** : S.
-- **Statut** : moteur générique prêt (aucun cas particulier codé). Relevé par Craft Tracker
-  incertain (limite L6) : vérification en jeu ci-dessous. Si absent, non couvert (pas d'addon complémentaire).
+- **Statut** : fait. Craft Tracker 2.1.0 relève le tamis à sel depuis les sacs (objet 15846, `item:15846`) ;
+  l'agent 0.14.0 l'envoie en `itemId`, le site 0.42.0 le range sous `-15846` et l'affiche comme tout
+  autre cooldown, sans recette ni bénéfice. Aucun cas particulier codé. Pas encore vu dans un vrai
+  fichier : aucun personnage ne l'avait utilisé le 2026-12-02.
 
 ### PROF-12 — Dashboard principal
 
@@ -525,17 +535,13 @@ installés ; aucun ne journalise les crafts).
 
 ## Actions en jeu nécessaires
 
-1. **Premier fichier Craft Tracker** (débloque PROF-02 sur données réelles)
-   - Personnage : votre alchimiste (compte où NaowhForever relève les transmutations 11479,
-     11480 et 17187).
-   - Ouvrir la fenêtre **Alchimie**, puis taper `/reload`.
-   - Fichier à vérifier : `_forever_\WTF\Account\<COMPTE>\SavedVariables\CraftTracker.lua`.
-   - Attendu : `CraftTrackerDB.chars["<Prénom> - "]` avec un cooldown « Transmutation » si une
-     transmutation est en recharge ; aucune entrée sinon (Craft Tracker ne garde que les recharges).
-2. **Tamis à sel** (PROF-11)
-   - Personnage : un maroquinier (Travail du cuir 250 ou plus) qui possède un Tamis à sel.
-   - Ouvrir la fenêtre **Travail du cuir**, utiliser le **Tamis à sel** depuis les sacs, puis `/reload`.
-   - Attendu si Craft Tracker le gère : une entrée `spellID = 19566` dans `CraftTracker.lua`.
-     Absente : limite L6 confirmée, tamis à sel non suivi (pas d'addon complémentaire).
-3. **Recettes** : sur chaque artisan, ouvrir chaque fenêtre de métier une fois (NaowhForever relève
+1. **Premier fichier Craft Tracker** : fait le 2026-12-02 (Alchimie et Couture ouvertes ; voir PROF-02).
+2. **Tamis à sel** (PROF-11) : Craft Tracker 2.1.0 le relève de lui-même depuis les sacs. À la
+   prochaine utilisation, une entrée `item:15846` apparaîtra dans `CraftTracker.lua` et une ligne
+   « Tamis à sel » sur l'accueil.
+3. **Transmutations** : les fichiers du 2026-12-02 n'en contiennent aucune. L'alchimiste qui connaît
+   les transmutations (Alchimie 286) est sur un compte où Craft Tracker n'a encore rien écrit sur ce
+   PC. Le connecter une fois et ouvrir **Alchimie** : ses transmutations en recharge apparaissent,
+   rangées sous son GUID ; aucune entrée si aucune n'est en recharge.
+4. **Recettes** : sur chaque artisan, ouvrir chaque fenêtre de métier une fois (NaowhForever relève
    alors les recettes et composants), puis `/reload`.

@@ -189,6 +189,32 @@ async function applyMarket(
   counters.marketObservations += days.length;
 }
 
+/**
+ * Marquage « recette à cooldown » de NaowhForever, débarrassé de ses faux positifs. NaowhForever
+ * marque une recette dès que le jeu la donne en recharge au relevé de la fenêtre de métier, et ne
+ * retire jamais ce marquage : une fenêtre relevée pendant le temps de recharge global d'un craft
+ * (1,5 s) marque toutes ses recettes (constaté le 2026-12-02 : 102 recettes de couture sur 102 chez
+ * un tailleur). Une vraie recette à cooldown reste rare dans un métier (transmutations, étoffe
+ * lunaire) : quand au moins SUSPECT_FLAGS recettes d'un métier d'un personnage, et plus de la moitié,
+ * sont marquées, ces marquages sont ignorés. En deçà, la proportion ne dit rien : les marquages
+ * restent. Craft Tracker signale de lui-même les recharges réelles.
+ */
+export const SUSPECT_FLAGS = 4;
+
+export function credibleCooldowns<R extends { skillLine?: number; cooldown: boolean }>(recipes: readonly R[]): R[] {
+  const lines = new Map<number, { flagged: number; total: number }>();
+  for (const recipe of recipes) {
+    const line = lines.get(recipe.skillLine ?? 0) ?? { flagged: 0, total: 0 };
+    line.total++;
+    if (recipe.cooldown) line.flagged++;
+    lines.set(recipe.skillLine ?? 0, line);
+  }
+  return recipes.map((recipe) => {
+    const line = lines.get(recipe.skillLine ?? 0)!;
+    return recipe.cooldown && line.flagged >= SUSPECT_FLAGS && line.flagged * 2 > line.total ? { ...recipe, cooldown: false } : recipe;
+  });
+}
+
 export async function applyRecipes(tx: DatabaseOrTransaction, account: AccountPayload, now: Date, counters: EconomyCounters): Promise<void> {
   const payload: RecipesPayload | undefined = account.recipes;
   if (!payload || payload.characters.length === 0) return;
@@ -208,7 +234,8 @@ export async function applyRecipes(tx: DatabaseOrTransaction, account: AccountPa
   for (const character of uniqueBy(payload.characters, (c) => c.guid)) {
     const characterId = ids.get(character.guid);
     if (characterId === undefined) continue;
-    const recipes = uniqueBy(character.recipes, (r) => r.spellId);
+    const recipes = credibleCooldowns(uniqueBy(character.recipes, (r) => r.spellId));
+    // Empreinte des marquages retenus : une liste reçue avant ce filtre est réappliquée une fois.
     const contentHash = canonicalHash(recipes.map((r) => [r.spellId, r.outputItemId, r.outputQuantity, r.cooldown, r.reagents.map((x) => [x.itemId, x.quantity])]));
     const source = sourceOf.get(characterId);
     // Liste identique, ou fichier plus ancien que celui qui l'a fournie : on ne touche à rien.

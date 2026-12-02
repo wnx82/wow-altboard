@@ -39,7 +39,7 @@ export type CooldownRow = {
   professionName: string | null;
   professionRank: number | null;
   professionMax: number | null;
-  /** Recette conseillée pour ce cooldown, quand une recette du groupe est connue. */
+  /** Recette conseillée pour ce cooldown, sinon dernier sort relevé ; null pour un cooldown d'objet. */
   spellId: number | null;
   outputItemId: number | null;
   outputName: string | null;
@@ -251,7 +251,8 @@ export async function loadCooldownBoard(
       professionName: profession?.name ?? (skillLine === null ? null : (economy?.professions.get(skillLine) ?? null)),
       professionRank: profession?.rank ?? null,
       professionMax: profession?.maxRank ?? null,
-      spellId: choice?.recipe.spellId ?? cell.lastSpell,
+      // Un cooldown d'objet (identifiant négatif, le tamis à sel) n'a pas de sort.
+      spellId: choice?.recipe.spellId ?? (cell.lastSpell !== null && cell.lastSpell > 0 ? cell.lastSpell : null),
       outputItemId: choice?.recipe.outputItemId ?? null,
       outputName,
       outputQuantity: choice?.recipe.outputQuantity ?? null,

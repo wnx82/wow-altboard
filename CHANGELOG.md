@@ -4,6 +4,47 @@ Deux versions, chacune en SemVer : le **site** (`web/package.json`) et l'**agent
 (`agent/Directory.Build.props`, étiquette `agent-vX.Y.Z` pour une release). Le pied de page du
 tableau de bord affiche les deux. Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## Site 0.42.0 — 2026-12-02
+
+Premiers vrais fichiers `CraftTracker.lua` (alchimie et couture ouvertes en jeu le 2026-12-02), écrits
+par Craft Tracker **2.1.0**, installé le matin même : format différent de la 2.0.0 lue jusqu'ici.
+Aucune migration.
+
+### Ajouté
+
+- `POST /api/sync` accepte un cooldown d'**objet** (`itemId` au lieu de `spellId`) : le tamis à sel,
+  que Craft Tracker 2.1.0 relève depuis les sacs. Rangé sous l'opposé de son identifiant d'objet,
+  sans confusion possible avec un sort.
+
+### Corrigé
+
+- Fin de recharge décalée de 2^32 ms (49,7 jours) quand le PC a redémarré pendant la recharge : le
+  jeu compte le temps depuis le démarrage du PC, sur 32 bits. Constaté sur l'étoffe lunaire, annoncée
+  dans 52,8 jours au lieu de 3,1. Une fin à plus de 30 jours qui retombe dans les 30 jours une fois
+  ce décalage retiré est corrigée au lieu d'être écartée.
+- Recettes « à cooldown » de NaowhForever : l'addon marque toutes les recettes d'une fenêtre de
+  métier relevée pendant le temps de recharge global d'un craft, et ne retire jamais ce marquage
+  (102 recettes de couture sur 102 chez un tailleur). Elles apparaissaient en « état inconnu » sur
+  l'accueil et étaient exclues des crafts conseillés. Un métier dont au moins 4 recettes, et plus de
+  la moitié, sont marquées n'a plus de recette à cooldown d'après NaowhForever. Une recette dont
+  Craft Tracker a vu le sort en recharge reste à cooldown pour le moteur économique (page Craft),
+  avec ou sans marquage. Les listes déjà reçues sont corrigées au prochain envoi de leur compte.
+- Cycle observé : seuil abaissé de 2 h à 55 min, celui de Craft Tracker 2.1.0, qui suit les
+  transmutations d'une heure de WoW Forever.
+
+## Agent 0.14.0 — 2026-12-02
+
+À installer une fois le site 0.42.0 déployé : un site plus ancien refuse un cooldown d'objet.
+
+### Corrigé
+
+- Lecture du format de Craft Tracker 2.1.0, que l'agent 0.13.0 ne transmettait pas (personnage
+  « absent d'AltBoard », cooldowns « incomplets ») : personnages rangés sous leur GUID et rattachés
+  par lui, nom complet, cooldowns `spell:<id>` et `item:<id>` (tamis à sel). Le format 2.0.x reste lu,
+  ainsi que les clés « Prénom - » des personnages pas encore reconnectés depuis la mise à jour de
+  l'addon. Libellé envoyé : celui qu'affiche l'addon. Document au format 11 : chaque compte est
+  renvoyé une fois.
+
 ## Site 0.41.0 — 2026-12-01
 
 Troisième lot d'Allemano Professions Manager ([ROADMAP-PROFESSIONS](ROADMAP-PROFESSIONS.md),
