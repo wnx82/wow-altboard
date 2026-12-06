@@ -116,14 +116,14 @@ export function naowhUnitPrice(quote: NaowhQuote | undefined, vendor: number | u
  * Recalcule une fabrication avec d'autres prix de composants : un composant acheté au marchand garde son
  * prix ; les autres prennent le nouveau prix, ou gardent l'ancien quand il manque.
  */
-export function repriceCraft(option: CraftOption, outputQuantity: number, unitOf: (itemKey: string) => number | null): CraftOption {
+export function repriceCraft(option: CraftOption, unitOf: (itemKey: string) => number | null): CraftOption {
   const reagents = option.reagents.map((reagent) => {
     if (reagent.source === "marchand") return reagent;
     const unit = unitOf(reagent.itemKey);
     return unit === null ? reagent : { ...reagent, unit, source: "hôtel des ventes" as const };
   });
   const total = reagents.reduce<number | null>((sum, reagent) => (sum === null || reagent.unit === null ? null : sum + reagent.unit * reagent.quantity), 0);
-  return { ...option, reagents, unitCost: total === null || reagents.length === 0 ? option.unitCost : total / Math.max(1, outputQuantity) };
+  return { ...option, reagents, unitCost: total === null || reagents.length === 0 ? option.unitCost : total / Math.max(1, option.outputQuantity) };
 }
 
 export type Crafter = { id: number; name: string; class: string | null };
@@ -132,6 +132,8 @@ export type Crafter = { id: number; name: string; class: string | null };
 export type CraftOption = {
   spellId: number;
   crafters: readonly Crafter[];
+  /** Objets produits par une fabrication. */
+  outputQuantity: number;
   /** Coût des composants pour une unité produite ; null quand un prix manque. */
   unitCost: number | null;
   reagents: readonly { itemKey: string; quantity: number; unit: number | null; source: "marchand" | "hôtel des ventes" | "inconnu" }[];
@@ -207,22 +209,50 @@ export type DailyPlan = {
   steps: { row: WritRow; reputation: number; net: number }[];
   reputation: number;
   net: number;
+  /** Réputation voulue. */
+  target: number;
+  /** Faux quand toutes les commissions au prix complet ne suffisent pas en un jour. */
+  reached: boolean;
 };
 
+/** Réputation voulue par défaut, sans personnage connu : le palier Amical depuis Neutre. */
+export const DEFAULT_GOAL = 3_000;
+
 /**
- * Les commissions les moins chères, cumulées : chacune une fois (quête journalière). La réputation
- * et l'or net qu'un personnage en tire par jour en les achetant toutes.
+ * Plan du jour pour une réputation voulue : les commissions au prix complet, les moins chères d'abord,
+ * jusqu'à la cible. Chacune une fois : une commission se rend une fois par jour et par personnage, mais
+ * des commissions différentes ne se limitent pas entre elles.
  */
-export function dailyPlan(rows: readonly WritRow[], limit: number): DailyPlan {
-  const priced = rows.filter((row) => row.costPer100 !== null).sort(compareByCost).slice(0, limit);
+export function goalPlan(rows: readonly WritRow[], target: number): DailyPlan {
+  const priced = rows.filter((row) => row.costPer100 !== null).sort(compareByCost);
+  const steps: DailyPlan["steps"] = [];
   let reputation = 0;
   let net = 0;
-  const steps = priced.map((row) => {
+  for (const row of priced) {
+    if (reputation >= target) break;
     reputation += row.reputation;
     net += row.net!;
-    return { row, reputation, net };
-  });
-  return { steps, reputation, net };
+    steps.push({ row, reputation, net });
+  }
+  return { steps, reputation, net, target, reached: reputation >= target };
+}
+
+/**
+ * Lignes de la liste d'achats pour une commission : la commission, puis l'objet demandé, ou les
+ * composants quand la fabrication est retenue (autant de fabrications que la quantité l'exige).
+ */
+export function shoppingLinesOf(row: WritRow): { itemId: number; quantity: number }[] {
+  const lines = [{ itemId: row.writ.id, quantity: 1 }];
+  if (row.item?.source === "fabrication" && row.craft) {
+    const crafts = Math.ceil(row.writ.count / Math.max(1, row.craft.outputQuantity));
+    for (const reagent of row.craft.reagents) {
+      const itemId = Number(reagent.itemKey);
+      if (Number.isSafeInteger(itemId) && itemId > 0) lines.push({ itemId, quantity: reagent.quantity * crafts });
+    }
+  } else {
+    lines.push({ itemId: row.writ.item, quantity: row.writ.count });
+  }
+  return lines;
 }
 
 /** Palier d'une réputation cumulée, et ce qui manque pour le suivant et pour Exalté. */

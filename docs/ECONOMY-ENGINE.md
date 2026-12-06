@@ -134,9 +134,20 @@ des Transports logistiques de Durotar (Horde).
   zones, stables d'une vue à l'autre ; le nom de la zone est toujours écrit à côté.
 - **Rapporte** = bourse de pièces moyenne du rang (34 pa 90, 75 pa 07, 1 po 51 pa 79 ; Wowhead) −
   commission − objet. **Coût / 100 rép.** = −rapporte ÷ réputation du rang (75, 125, 200) × 100.
-- **Plan du jour** : les 10 moins chères, une fois chacune ; il sert aussi à estimer les jours et
-  l'or jusqu'au palier suivant et à Exalté pour chaque personnage (réputation de la faction 2586,
-  ou du nom de la faction de la Horde).
+- **Plan du jour** (`goalPlan`) : pour une réputation voulue (`?rep=`, 1 à 42 000 ; par défaut
+  ce qui manque au personnage le plus avancé pour son palier suivant, sinon 3 000), les commissions
+  au prix complet, les moins chères d'abord, jusqu'à la cible ; chacune une fois, car une
+  commission se rend une fois par jour mais des commissions différentes ne se limitent pas entre
+  elles. Si toutes ne suffisent pas, le plan les prend toutes et le nombre de jours s'affiche.
+  Par personnage (réputation de la faction 2586, ou du nom de la faction de la Horde) : palier
+  suivant par le plan de ce qui lui manque ; Exalté au rythme du plan du jour (`goalEstimate`, or
+  au prorata).
+- **Suivi du jour** (`tracking.ts`) : une commission suivie est une tâche journalière des Listes,
+  clé `writ:<commission>` ; ses coches sont celles des Listes (même réinitialisation).
+- **Liste d'achats** (`shoppingLinesOf`, `web/src/lib/shopping/`) : la commission et l'objet
+  demandé, ou les composants de la fabrication retenue (autant de fabrications que la quantité
+  l'exige, selon ce que produit la recette). Page Achats : prix par la même règle que les
+  commissions (`loadWritPricing`), quantité en sac et en banque.
 - **Caisses et faux reçus** : faveur d'une caisse remplie (5, 10, 15, 20 par niveau, double pour
   les matériaux fabriqués), argent rendu, coût par faveur au remplissage le moins cher ; un faux
   reçu (15 faveurs, dès Amical) sur une caisse vide donne 50 réputation, sans limite par jour.

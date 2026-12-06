@@ -3,11 +3,12 @@ import { describe, test } from "node:test";
 import {
   compareByCost,
   crateRow,
-  dailyPlan,
   goalEstimate,
+  goalPlan,
   naowhUnitPrice,
   receiptRoute,
   repriceCraft,
+  shoppingLinesOf,
   standingOf,
   writRow,
   type CraftOption,
@@ -37,7 +38,7 @@ const lookups = (prices: Record<number, number>, crafts: Record<number, CraftOpt
   ownedOf: (itemId) => owned[itemId] ?? 0,
 });
 
-const craft = (unitCost: number | null): CraftOption => ({ spellId: 1, crafters: [{ id: 7, name: "Zoé", class: "MAGE" }], unitCost, reagents: [] });
+const craft = (unitCost: number | null): CraftOption => ({ spellId: 1, crafters: [{ id: 7, name: "Zoé", class: "MAGE" }], outputQuantity: 1, unitCost, reagents: [] });
 
 describe("commissions d'artisan", () => {
   test("coût : commission et objet acheté, moins la bourse moyenne, rapporté à 100 réputation", () => {
@@ -84,13 +85,13 @@ describe("commissions d'artisan", () => {
     assert.ok(rows[2].costPer100! < 0, "la bourse couvre la commission et l'objet");
   });
 
-  test("plan du jour : cumul des moins chères, une fois chacune", () => {
+  test("plan du jour : les moins chères, une fois chacune, jusqu'à la réputation voulue", () => {
     const rows = [
       writRow(writ(8, "expert", 17), turnIns, lookups({ 8: 10_000, 17: 10_000 })),
       writRow(writ(9, "artisan", 18), turnIns, lookups({ 9: 100, 18: 100 })),
       writRow(writ(10, "journeyman", 19), turnIns, lookups({ 19: 100 })),
     ];
-    const plan = dailyPlan(rows, 5);
+    const plan = goalPlan(rows, 300);
     assert.deepEqual(
       plan.steps.map((step) => [step.row.writ.id, step.reputation]),
       [
@@ -99,17 +100,50 @@ describe("commissions d'artisan", () => {
       ],
     );
     assert.equal(plan.net, 15_179 - 200 + 7_507 - 20_000);
-    assert.equal(dailyPlan(rows, 1).steps.length, 1);
+    assert.equal(plan.target, 300);
+    assert.equal(plan.reached, true);
+    // Une seule commission suffit : le plan s'arrête dès la cible atteinte.
+    assert.equal(goalPlan(rows, 200).steps.length, 1);
+    // Toutes les commissions au prix complet ne suffisent pas : le plan les prend toutes, cible non atteinte.
+    const short = goalPlan(rows, 1_000);
+    assert.equal(short.steps.length, 2);
+    assert.equal(short.reputation, 325);
+    assert.equal(short.reached, false);
+    assert.deepEqual(goalEstimate(1_000, short), { days: 4, net: Math.round((short.net / 325) * 1_000) });
+  });
+
+  test("liste d'achats : la commission et l'objet, ou les composants de la fabrication retenue", () => {
+    const bought = writRow(writ(8, "expert", 17, 3), turnIns, lookups({ 8: 10_000, 17: 10_000 }));
+    assert.deepEqual(shoppingLinesOf(bought), [
+      { itemId: 8, quantity: 1 },
+      { itemId: 17, quantity: 3 },
+    ]);
+    const recipe: CraftOption = {
+      ...craft(100),
+      outputQuantity: 2,
+      reagents: [
+        { itemKey: "40", quantity: 3, unit: 10, source: "hôtel des ventes" },
+        { itemKey: "41", quantity: 1, unit: 20, source: "marchand" },
+      ],
+    };
+    const crafted = writRow(writ(9, "artisan", 18, 5), turnIns, lookups({ 9: 100, 18: 100_000 }, { 18: recipe }));
+    assert.equal(crafted.item?.source, "fabrication");
+    // 5 objets, 2 par fabrication : 3 fabrications.
+    assert.deepEqual(shoppingLinesOf(crafted), [
+      { itemId: 9, quantity: 1 },
+      { itemId: 40, quantity: 9 },
+      { itemId: 41, quantity: 3 },
+    ]);
   });
 
   test("paliers et estimation d'un objectif", () => {
     assert.deepEqual(standingOf(0), { label: "Neutre", next: { label: "Amical", missing: 3_000 }, toExalted: 42_000 });
     assert.deepEqual(standingOf(10_500), { label: "Honoré", next: { label: "Révéré", missing: 10_500 }, toExalted: 31_500 });
     assert.deepEqual(standingOf(42_999), { label: "Exalté", next: null, toExalted: 0 });
-    const plan = { steps: [], reputation: 400, net: -20_000 };
+    const plan = { steps: [], reputation: 400, net: -20_000, target: 400, reached: true };
     assert.deepEqual(goalEstimate(1_000, plan), { days: 3, net: -50_000 });
     assert.deepEqual(goalEstimate(0, plan), { days: 0, net: 0 });
-    assert.equal(goalEstimate(1_000, { steps: [], reputation: 0, net: 0 }), null);
+    assert.equal(goalEstimate(1_000, { ...plan, reputation: 0, net: 0 }), null);
   });
 
   test("caisses : remplissage le moins cher, faveur et argent doublés pour les matériaux fabriqués", () => {
@@ -184,6 +218,7 @@ describe("prix NaowhForever", () => {
     const option: CraftOption = {
       spellId: 1,
       crafters: [{ id: 7, name: "Zoé", class: "MAGE" }],
+      outputQuantity: 2,
       unitCost: 999,
       reagents: [
         { itemKey: "10", quantity: 4, unit: 100, source: "hôtel des ventes" },
@@ -192,7 +227,7 @@ describe("prix NaowhForever", () => {
         { itemKey: "13", quantity: 1, unit: null, source: "inconnu" },
       ],
     };
-    const repriced = repriceCraft(option, 2, (itemKey) => ({ "10": 250, "11": 1, "13": 400 })[itemKey] ?? null);
+    const repriced = repriceCraft(option, (itemKey) => ({ "10": 250, "11": 1, "13": 400 })[itemKey] ?? null);
     assert.deepEqual(
       repriced.reagents.map((reagent) => [reagent.itemKey, reagent.unit, reagent.source]),
       [
@@ -204,6 +239,6 @@ describe("prix NaowhForever", () => {
     );
     assert.equal(repriced.unitCost, (4 * 250 + 50 + 2 * 30 + 400) / 2);
     // Un composant toujours sans prix : le coût reste celui de départ.
-    assert.equal(repriceCraft(option, 1, () => null).unitCost, 999);
+    assert.equal(repriceCraft(option, () => null).unitCost, 999);
   });
 });

@@ -4,6 +4,39 @@ Deux versions, chacune en SemVer : le **site** (`web/package.json`) et l'**agent
 (`agent/Directory.Build.props`, étiquette `agent-vX.Y.Z` pour une release). Le pied de page du
 tableau de bord affiche les deux. Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## Site 0.45.0 — 2026-12-06
+
+Commissions : plan du jour pour une réputation voulue, suivi des remises du jour et liste
+d'achats. Migration `0031_writs_tracking_shopping` (ajouts seuls).
+
+### Ajouté
+
+- **Réputation voulue** (`/writs?rep=`) : le plan du jour prend les commissions au prix complet,
+  les moins chères d'abord, jusqu'à la réputation demandée ; chacune une fois, car une commission
+  se rend une fois par jour mais des commissions différentes ne se limitent pas entre elles. Par
+  défaut, ce qui manque au personnage le plus avancé pour son palier suivant (3 000 sans
+  personnage). Résumé : réputation gagnée, nombre de commissions, coût et prix du point ; plan
+  regroupé par zone de remise, dans la couleur de la zone ; les commissions du plan marquées
+  « Au plan » dans le tableau.
+- **Suivi du jour** : « Suivre aujourd'hui » crée une tâche journalière par commission du plan dans
+  les Listes, pour les personnages cochés. Chaque remise se coche depuis la page Commissions (plan
+  et tableau) ou depuis Listes, et repart à zéro à la réinitialisation quotidienne ; « Retirer les
+  commissions du suivi » efface ces tâches seulement.
+- Page **Économie → Achats** (`/shopping`) : liste d'achats gardée en base. Le bouton « + » d'une
+  commission y ajoute la commission et l'objet demandé, ou ses composants quand la fabrication est
+  retenue ; « Tout le plan dans la liste d'achats » ajoute tout le plan. Un objet déjà listé voit
+  sa quantité augmenter. Prix « The Market » de NaowhForever (maison au choix), total à acheter,
+  quantité en sac et en banque, quantité modifiable, objets cochés une fois achetés.
+
+### Modifié
+
+- Tableau des commissions plus étroit : une colonne **Récompense** (bourse moyenne et réputation)
+  remplace « Bourse moyenne » et « Réputation » ; rangs en boutons au-dessus des filtres ; maison
+  des prix en liste déroulante, avec l'âge du dernier scan.
+- Estimations par personnage : le palier suivant avec les commissions les moins chères qui le
+  donnent (en un jour si elles suffisent), Exalté au rythme du plan du jour. Les estimations ne
+  supposent plus dix commissions au plus par jour.
+
 ## Site 0.44.0 — 2026-12-06
 
 Page Commissions : les quêtes de réputation de l'Administration commerciale d'Azeroth, et ce

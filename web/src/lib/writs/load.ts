@@ -1,9 +1,13 @@
+import { inArray } from "drizzle-orm";
 import type { Database } from "@/db/client";
+import * as t from "@/db/schema";
+import { loadResetRule } from "@/lib/checklists/store";
 import { listReputationRows, type ReputationCharacter } from "@/lib/dashboard/queries";
 import { loadEconomy, type EconomyContext, type ItemName } from "@/lib/economy/load";
 import { listNaowhHouses, loadNaowhPrices, type NaowhHouse } from "@/lib/economy/naowh";
-import { crateRow, naowhUnitPrice, repriceCraft, writRow, type CraftOption, type CrateRow, type UnitPrice, type WritRow } from "./analysis";
+import { crateRow, naowhUnitPrice, repriceCraft, writRow, type Crafter, type CraftOption, type CrateRow, type UnitPrice, type WritRow } from "./analysis";
 import { CRATES, ITEM_NAMES, TURN_INS, WRITS } from "./data";
+import { loadWritTracking, type WritTrack } from "./tracking";
 
 // Données de la page Commissions : les 150 commissions évaluées aux prix de NaowhForever (« The Market »
 // d'une maison, repli sur Auctionator pour un objet qu'elle n'a pas), les caisses détournées, et la
@@ -30,6 +34,20 @@ export type WritsPage = {
   crates: CrateRow[];
   standings: WritStanding[];
   /** Noms des objets : ceux de la base, complétés par les noms français de Wowhead. */
+  names: Map<string, ItemName>;
+  /** Commissions suivies aujourd'hui (Listes), par commission. */
+  tracking: Map<number, WritTrack>;
+  /** Personnages des commissions suivies. */
+  trackers: Map<number, Crafter>;
+};
+
+/** Prix d'une maison NaowhForever (repli Auctionator), fabrications au même prix, noms des objets. */
+export type WritPricing = {
+  economy: EconomyContext | null;
+  houses: NaowhHouse[];
+  house: NaowhHouse | null;
+  priceOf: (itemId: number) => UnitPrice | null;
+  craftOf: (itemId: number) => CraftOption | null;
   names: Map<string, ItemName>;
 };
 
@@ -64,10 +82,11 @@ export function craftOptionOf(economy: EconomyContext | null, unitOf?: (itemKey:
       const base: CraftOption = {
         spellId: recipe.spellId,
         crafters: recipe.characters,
+        outputQuantity: Math.max(1, recipe.outputQuantity),
         unitCost,
         reagents: (craft?.reagents ?? []).map((reagent) => ({ itemKey: reagent.itemKey, quantity: reagent.quantity, unit: reagent.unitMarket, source: reagent.source })),
       };
-      const option = unitOf ? repriceCraft(base, recipe.outputQuantity, unitOf) : base;
+      const option = unitOf ? repriceCraft(base, unitOf) : base;
       const current = options.get(recipe.outputItemId);
       if (!current || (option.unitCost !== null && (current.unitCost === null || option.unitCost < current.unitCost))) options.set(recipe.outputItemId, option);
     }
@@ -75,14 +94,14 @@ export function craftOptionOf(economy: EconomyContext | null, unitOf?: (itemKey:
   return (itemId) => options.get(itemId) ?? null;
 }
 
-export async function loadWritsPage(db: Database, now: Date, options: { houseId?: number | null } = {}): Promise<WritsPage> {
-  const [economy, reputations, houses] = await Promise.all([loadEconomy(db, { now }), listReputationRows(db), listNaowhHouses(db, "_forever_")]);
-  const house = houses.find((candidate) => candidate.id === options.houseId) ?? houses[0] ?? null;
+/** Prix de WoW Forever pour la maison NaowhForever choisie (la plus récemment scannée sinon). */
+export async function loadWritPricing(db: Database, now: Date, houseId?: number | null): Promise<WritPricing> {
+  const [economy, houses] = await Promise.all([loadEconomy(db, { now }), listNaowhHouses(db, "_forever_")]);
+  const house = houses.find((candidate) => candidate.id === houseId) ?? houses[0] ?? null;
   const quotes = house ? await loadNaowhPrices(db, house.id) : new Map();
   const fallbackOf = unitPriceOf(economy);
   const priceOf = (itemId: number) => naowhUnitPrice(quotes.get(itemId), economy?.vendor.get(String(itemId)), fallbackOf(itemId));
   const craftOf = craftOptionOf(economy, (itemKey) => priceOf(Number(itemKey))?.copper ?? null);
-  const ownedOf = (itemId: number) => economy?.stock.get(String(itemId)) ?? 0;
 
   const names = new Map<string, ItemName>(economy?.names);
   for (const [id, [name, quality, icon]] of Object.entries(ITEM_NAMES)) {
@@ -90,11 +109,29 @@ export async function loadWritsPage(db: Database, now: Date, options: { houseId?
     if (!known?.name) names.set(id, { name, quality, icon });
     else if (!known.icon && icon) names.set(id, { ...known, icon });
   }
+  return { economy, houses, house, priceOf, craftOf, names };
+}
+
+export async function loadWritsPage(db: Database, now: Date, options: { houseId?: number | null } = {}): Promise<WritsPage> {
+  const [pricing, reputations, tracking] = await Promise.all([
+    loadWritPricing(db, now, options.houseId),
+    listReputationRows(db),
+    loadResetRule(db).then((rule) => loadWritTracking(db, now, rule)),
+  ]);
+  const { economy, houses, house, priceOf, craftOf, names } = pricing;
+  const ownedOf = (itemId: number) => economy?.stock.get(String(itemId)) ?? 0;
+  const trackerIds = [...new Set([...tracking.values()].flatMap((track) => track.members.map((member) => member.characterId)))];
+  const trackers =
+    trackerIds.length === 0
+      ? []
+      : await db.select({ id: t.characters.id, name: t.characters.name, class: t.characters.class }).from(t.characters).where(inArray(t.characters.id, trackerIds));
 
   return {
     economy,
     houses,
     house,
+    tracking,
+    trackers: new Map(trackers.map((character) => [character.id, character])),
     rows: WRITS.map((writ) => writRow(writ, TURN_INS, { priceOf, craftOf, ownedOf })),
     crates: CRATES.map((crate) => crateRow(crate, priceOf)),
     standings: reputations

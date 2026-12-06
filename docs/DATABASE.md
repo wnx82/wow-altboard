@@ -28,7 +28,7 @@
 - Variables `WOW_DATABASE_URL`, `WOW_DATABASE_URL_DIRECT`, `WOW_TEST_DATABASE_URL` : jamais de nom
   générique, qui pourrait exister dans l'environnement pour un autre projet.
 
-## Tables (76)
+## Tables (77)
 
 Conventions : clés `bigint` générées, dates en `timestamptz`, argent en pièces de cuivre.
 
@@ -193,9 +193,17 @@ sans rien effacer.
 |---|---|---|
 | `character_notes` | `character_id` | Note libre d'un personnage, 1 à 2 000 caractères ; pas de ligne sans note. Supprimée en cascade avec le personnage |
 | `character_tags` | `(character_id, tag)` | Étiquette d'un personnage (« principal », « reroll », « banque »…), en minuscules, 24 caractères au plus, 8 par personnage. Supprimée en cascade avec le personnage |
-| `checklist_items` | `id` | Une tâche : intitulé (80 caractères au plus), période (`daily`, `weekly`), position. Survit à la réinitialisation des personnages |
+| `checklist_items` | `id` | Une tâche : intitulé (80 caractères au plus), période (`daily`, `weekly`), position, clé d'origine (`source_key`, unique ; `writ:<commission>` pour une commission suivie depuis la page Commissions, null pour une tâche saisie). Survit à la réinitialisation des personnages |
 | `checklist_item_characters` | `(item_id, character_id)` | Personnage concerné par une tâche. Supprimé avec la tâche ou le personnage |
 | `checklist_checks` | `(item_id, character_id, period_start)` | Coche d'une tâche par un personnage pour la période qui commence ce jour-là. Supprimée avec son lien ; purgée au-delà de 30 jours |
+
+### Liste d'achats
+
+Saisie sur le site (page Achats, boutons de la page Commissions), jamais par l'agent.
+
+| Table | Clé | Contenu |
+|---|---|---|
+| `shopping_items` | `id` ; `item_id` unique | Objet du jeu à acheter : quantité (1 à 100 000), origine (« Commissions », 40 caractères au plus), date d'achat coché (null : à acheter). 500 objets au plus. Ajouter un objet déjà listé augmente sa quantité et le remet à acheter. Survit à la réinitialisation des personnages |
 
 ### Surveillance des serveurs de jeu
 
@@ -349,6 +357,8 @@ Depuis le site 0.39.0 (migration `0028`) : `cooldown_imports(account_id, file_mo
 fraîcheur des données de chaque compte, `cooldown_spells(group_id)`,
 `cooldown_group_labels(group_id)`, `character_cooldowns(spell_id)`, `cooldown_uses(spell_id)` et
 `cooldown_uses(character_id, expires_at)`.
+Depuis le site 0.45.0 (migration `0031`) : index unique `checklist_items(source_key)`, qui retrouve
+la tâche d'une commission suivie.
 
 ## Durée de conservation
 
@@ -417,6 +427,7 @@ Derrière PgBouncer, les migrations passent en connexion directe. Le suivi est t
 | `0028_profession_cooldowns` | `cooldown_imports`, `cooldown_groups`, `cooldown_group_labels`, `cooldown_spells`, `character_cooldowns`, `cooldown_uses` et leurs index (ajouts seuls). Retour arrière : supprimer ces six tables, rien d'autre n'en dépend |
 | `0029_read_tokens_cooldown_notices` | `read_tokens` (jetons de lecture : empreinte, libellé, création, dernier usage, révocation), colonnes `notification_state.cooldown_notices` (jsonb, null : pas encore relevé) et `last_cooldown_digest` (ajouts seuls). Aucune ligne modifiée ni supprimée ; les événements de cooldowns ne sont pas ajoutés à `app_settings.notify_events` (à cocher soi-même). Retour arrière : supprimer la table et les deux colonnes |
 | `0030_watched_cooldowns` | colonnes `app_settings.watched_cooldown_spells` (jsonb, sorts des cooldowns suivis ; null : étoffe lunaire 18560 et transmutation d'arcanite 17187) et `cooldown_notice_minutes` (smallint, rappel avant la fin ; null : 60), contrainte `app_settings_cooldown_notice_check` (5 à 1 440 minutes). Ajouts seuls, aucune ligne modifiée. Retour arrière : supprimer la contrainte et les deux colonnes |
+| `0031_writs_tracking_shopping` | table `shopping_items` (liste d'achats), colonne `checklist_items.source_key` (texte, null pour les tâches existantes) et son index unique. Ajouts seuls, aucune ligne modifiée. Retour arrière : supprimer l'index, la colonne et la table |
 
 ## Checkpoint B
 

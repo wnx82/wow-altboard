@@ -866,6 +866,26 @@ body {
   }
   .data-table tbody tr.writ-zone-head:hover { background: none; }
   .writ-zone-name { font-size: 0.95rem; font-weight: 600; color: color-mix(in srgb, var(--zone, var(--text)) 70%, white); }
+  /* Plan du jour : un panneau par zone, bordé en haut de sa couleur. */
+  .writ-plan-zone[data-zone-tone] { box-shadow: inset 0 3px 0 var(--zone); }
+  /* Commission du plan du jour dans le tableau : fond doré léger. */
+  .data-table tbody > tr.writ-row[data-planned] > :is(th, td) { background-color: rgb(227 189 106 / 0.06); }
+  /* Remise du jour d'une commission suivie, à cocher par personnage. */
+  .writ-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.05rem 0.45rem;
+    border: 1px solid var(--line);
+    border-radius: 9999px;
+    background: rgb(255 255 255 / 0.03);
+    cursor: pointer;
+  }
+  .writ-check:hover { border-color: rgb(227 189 106 / 0.5); }
+  .writ-check:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+  .writ-check[aria-pressed="true"] { border-color: rgb(95 211 154 / 0.5); background: rgb(95 211 154 / 0.1); color: var(--ok); }
+  /* Liste d'achats : un objet acheté passe en retrait. */
+  .shopping-table tbody > tr[data-checked] > :is(th, td) { color: var(--muted); }
   /* Téléphone : la première colonne collante garde le liseré de sa zone et le vert de la fabrication. */
   @media (max-width: 767px) {
     .data-table tbody > tr.writ-row[data-zone-tone] > th:first-child:not([colspan]) { box-shadow: inset 4px 0 0 var(--zone), inset -1px 0 0 var(--line); }

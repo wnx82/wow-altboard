@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Form from "next/form";
 import Link from "next/link";
 import { ItemName, MarketSource } from "@/components/economy";
 import { FilterForm, SelectFilter, TextFilterInput } from "@/components/filter-form";
@@ -6,17 +7,21 @@ import { ScrollRegion } from "@/components/scroll-region";
 import { Meter, Money, PageHeader, SectionTitle, StatTile } from "@/components/ui";
 import { getDatabase } from "@/db/client";
 import { requireSession } from "@/lib/auth/session";
+import type { SearchParams } from "@/lib/dashboard/roster-filter";
 import { itemLabel } from "@/lib/economy/load";
 import { naowhHouseLabel, type NaowhHouse } from "@/lib/economy/naowh";
 import { formatPercent } from "@/lib/economy/view";
-import { classKey, formatDateTime, formatInteger } from "@/lib/wow/format";
+import { classKey, formatInteger, formatRelative } from "@/lib/wow/format";
+import { untrackWritsAction } from "@/lib/writs/actions";
 import {
   CRATE_LEVEL_LABELS,
-  dailyPlan,
+  DEFAULT_GOAL,
   goalEstimate,
+  goalPlan,
   PROFESSION_LABELS,
   RECEIPT,
   receiptRoute,
+  shoppingLinesOf,
   standingOf,
   TIER_LABELS,
   TIER_ORDER,
@@ -24,41 +29,86 @@ import {
   TIER_REPUTATION,
   type CrateRow,
   type DailyPlan,
+  type WritRow,
 } from "@/lib/writs/analysis";
 import { loadWritsPage, type WritStanding } from "@/lib/writs/load";
-import { filterWritRows, readWritFilter, sortWritRows, writFilterActive, WRIT_GROUPS, WRIT_SORTS, zoneLabel, zoneTone } from "@/lib/writs/view";
-import { CostPer100, Crafters, TierBadge, TurnInPlace, WritTable } from "./writ-table";
+import {
+  filterWritRows,
+  groupWritRows,
+  keptParams,
+  MAX_GOAL,
+  readWritFilter,
+  sortWritRows,
+  writFilterActive,
+  WRIT_GROUPS,
+  WRIT_PARAMS,
+  WRIT_SORTS,
+  writsHref,
+  zoneLabel,
+  zoneTone,
+} from "@/lib/writs/view";
+import { AddToShopping, TrackPlanForm, type TrackCharacter } from "./writ-forms";
+import { CostPer100, Crafters, TierBadge, TurnInPlace, WritTable, WritTracking, type WritTableContext } from "./writ-table";
 
 export const metadata: Metadata = { title: "Commissions" };
 
-/** Commissions comptées dans le plan du jour : les moins chères, chacune une fois. */
-const PLAN_SIZE = 10;
 const coordinate = new Intl.NumberFormat("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+/** Champs cachés : les paramètres de l'adresse qu'un formulaire de la page ne remplit pas lui-même. */
+function KeptParams({ params, except }: { params: SearchParams; except: readonly string[] }) {
+  return keptParams(
+    params,
+    WRIT_PARAMS.filter((name) => !except.includes(name)),
+  ).map(({ name, value }) => <input key={name} type="hidden" name={name} value={value} />);
+}
+
+/** Lignes « objet:quantité » d'une liste de commissions, une par objet. */
+function shoppingLines(rows: readonly WritRow[]): string[] {
+  const total = new Map<number, number>();
+  for (const row of rows) for (const line of shoppingLinesOf(row)) total.set(line.itemId, (total.get(line.itemId) ?? 0) + line.quantity);
+  return [...total].map(([itemId, quantity]) => `${itemId}:${quantity}`);
+}
 
 export default async function WritsPage({ searchParams }: PageProps<"/writs">) {
   await requireSession();
-  const filter = readWritFilter(await searchParams);
-  const { economy, houses, house, rows, crates, standings, names } = await loadWritsPage(getDatabase(), new Date(), { houseId: filter.house });
+  const params = await searchParams;
+  const filter = readWritFilter(params);
+  const now = new Date();
+  const { economy, houses, house, rows, crates, standings, names, tracking, trackers } = await loadWritsPage(getDatabase(), now, { houseId: filter.house });
   const nameOf = (itemId: number) => itemLabel(names, String(itemId));
 
+  // Réputation voulue : celle du formulaire, sinon ce qui manque au personnage le plus avancé pour son palier suivant.
+  const leader = standings.find((standing) => standing.value !== null && standingOf(standing.value).next !== null) ?? null;
+  const leaderNext = leader ? standingOf(leader.value!).next! : null;
+  const plan = goalPlan(rows, filter.goal ?? leaderNext?.missing ?? DEFAULT_GOAL);
+  const planned = new Set(plan.steps.map((step) => step.row.writ.id));
+
   const shown = sortWritRows(filterWritRows(rows, filter, nameOf), filter.sort, zoneLabel);
-  const plan = dailyPlan(rows, PLAN_SIZE);
   const receipt = receiptRoute(crates);
   const priced = rows.filter((row) => row.costPer100 !== null);
   const craftable = rows.filter((row) => row.craft !== null);
   const free = priced.filter((row) => row.costPer100! <= 0);
-  const cheapest = plan.steps[0]?.row ?? null;
+  const cheapest = priced.length > 0 ? goalPlan(rows, 1).steps[0].row : null;
   const zones = [...new Set(rows.flatMap((row) => (row.turnIn ? [row.turnIn.zone] : [])))].sort((a, b) => zoneLabel(a).localeCompare(zoneLabel(b), "fr"));
+  const context: WritTableContext = { names, planned, tracking, trackers };
+
+  // Personnages proposés pour le suivi : ceux qui ont la réputation de la faction, puis ceux qui suivent déjà.
+  const choices = new Map<number, TrackCharacter>();
+  for (const { character } of standings) choices.set(character.id, { id: character.id, name: character.name, class: character.class });
+  for (const character of trackers.values()) choices.set(character.id, character);
+  const following = [...new Set([...tracking.values()].flatMap((track) => track.members.map((member) => member.characterId)))];
+  const chosen = following.length > 0 ? following : leader ? [leader.character.id] : [];
 
   return (
     <>
       <PageHeader art="road" section="economy" title="Commissions d'artisan">
         Les quêtes de réputation de l&apos;Administration commerciale d&apos;Azeroth (Alliance) et des Transports logistiques de Durotar
         (Horde) sur WoW Forever : une commission lance une quête journalière, à rendre une fois par jour et par personnage chez le client
-        indiqué, avec l&apos;objet demandé. Le coût compte la commission et l&apos;objet au prix « The Market » de NaowhForever (ou les
-        composants, si un personnage sait le fabriquer), moins la bourse de pièces moyenne reçue à la remise.
+        indiqué, avec l&apos;objet demandé ; des commissions différentes ne se limitent pas entre elles. Le coût compte la commission et
+        l&apos;objet au prix « The Market » de NaowhForever (ou les composants, si un personnage sait le fabriquer), moins la bourse de
+        pièces moyenne reçue à la remise.
       </PageHeader>
-      <PriceSource houses={houses} house={house} economy={economy} />
+      <PriceSource houses={houses} house={house} economy={economy} params={params} now={now} />
 
       <section aria-label="Chiffres clés" className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTile
@@ -68,9 +118,9 @@ export default async function WritsPage({ searchParams }: PageProps<"/writs">) {
           tone={cheapest && cheapest.costPer100! <= 0 ? "ok" : undefined}
         />
         <StatTile
-          label={`Plan du jour (${plan.steps.length})`}
+          label="Plan du jour"
           value={plan.steps.length > 0 ? <Money copper={plan.net} /> : "—"}
-          hint={plan.steps.length > 0 ? `net pour ${formatInteger(plan.reputation)} réputation, par personnage et par jour` : undefined}
+          hint={plan.steps.length > 0 ? `net pour ${formatInteger(plan.reputation)} rép. avec ${formatInteger(plan.steps.length)} commissions` : undefined}
           tone={plan.net >= 0 && plan.steps.length > 0 ? "ok" : undefined}
         />
         <StatTile label="Vous savez fabriquer" value={formatInteger(craftable.length)} hint={`commissions sur ${formatInteger(rows.length)}`} tone={craftable.length > 0 ? "ok" : undefined} />
@@ -83,67 +133,92 @@ export default async function WritsPage({ searchParams }: PageProps<"/writs">) {
 
       <Places />
 
-      {standings.length > 0 && <Standings standings={standings} plan={plan} />}
+      {standings.length > 0 && <Standings standings={standings} plan={plan} rows={rows} />}
 
       <section aria-labelledby="writ-plan-title" className="mt-10">
         <SectionTitle aside={`${formatInteger(priced.length)} commissions sur ${formatInteger(rows.length)} au prix complet · ${formatInteger(free.length)} qui rapportent`}>
-          <span id="writ-plan-title">Les {PLAN_SIZE} moins chères</span>
+          <span id="writ-plan-title">Plan du jour</span>
         </SectionTitle>
-        {plan.steps.length === 0 ? (
-          <p className="panel p-5 text-sm text-muted">
-            Aucune commission n&apos;a encore son prix et celui de son objet : faites un scan complet à l&apos;hôtel des ventes avec Auctionator, /reload, puis
-            lancez l&apos;agent.
-          </p>
-        ) : (
-          <ol className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            {plan.steps.map(({ row, reputation, net }, index) => (
-              <li key={row.writ.id} className="panel writ-plan-step p-4" data-craftable={row.craft ? "" : undefined} data-zone-tone={zoneTone(row.turnIn?.zone) ?? undefined}>
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <span className="flex min-w-0 items-baseline gap-2">
-                    <span className="tabular-nums text-faint">{index + 1}.</span>
-                    <ItemName itemKey={String(row.writ.item)} names={names} />
-                  </span>
-                  <span className="font-semibold">
-                    <CostPer100 copper={row.costPer100} /> <span className="text-xs font-normal text-muted">/ 100 rép.</span>
-                  </span>
-                </div>
-                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
-                  <TierBadge tier={row.writ.tier} />
-                  <span>
-                    Commission <Money copper={row.writPrice?.copper ?? null} />
-                  </span>
-                  <span>
-                    {row.item?.source === "fabrication" ? "Fabrication" : "Objet"} <Money copper={row.item?.cost ?? null} />
-                  </span>
-                  <span>
-                    Rapporte <Money copper={row.net} />
-                  </span>
-                </div>
-                {row.craft && (
-                  <p className="mt-1.5 text-xs">
-                    <span className="text-ok">✓ Vous savez le fabriquer :</span> <Crafters crafters={row.craft.crafters} />
-                  </p>
+        <div className="panel p-4 sm:p-5">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <Form action="/writs" prefetch={false} scroll={false} className="flex flex-wrap items-end gap-3">
+              <KeptParams params={params} except={["rep"]} />
+              <label className="block">
+                <span className="eyebrow">Réputation voulue</span>
+                <input className="field mt-1.5 block w-36" type="number" name="rep" min={1} max={MAX_GOAL} step={1} defaultValue={plan.target} />
+              </label>
+              <button className="button" type="submit">
+                Calculer
+              </button>
+            </Form>
+            {filter.goal === null && leader && leaderNext && (
+              <p className="text-xs text-muted">
+                Par défaut : ce qui manque à{" "}
+                <span data-class={classKey(leader.character.class)} className="class-text font-semibold">
+                  {leader.character.name}
+                </span>{" "}
+                pour {leaderNext.label}.
+              </p>
+            )}
+          </div>
+          {plan.steps.length === 0 ? (
+            <p className="mt-4 text-sm text-muted">
+              Aucune commission n&apos;a encore son prix et celui de son objet : faites un scan complet à l&apos;hôtel des ventes avec NaowhForever,
+              /reload, puis lancez l&apos;agent.
+            </p>
+          ) : (
+            <>
+              <p className="mt-4 text-sm">
+                <span className="font-semibold text-gold">+{formatInteger(plan.reputation)} rép.</span> avec {formatInteger(plan.steps.length)} commission
+                {plan.steps.length > 1 ? "s" : ""} :{" "}
+                {plan.net < 0 ? (
+                  <>
+                    coût <Money copper={-plan.net} /> (≈ <Money copper={Math.round(-plan.net / plan.reputation)} /> le point)
+                  </>
+                ) : (
+                  <>
+                    rapporte <Money copper={plan.net} />
+                  </>
                 )}
-                <p className="mt-1.5 text-xs">
-                  <TurnInPlace turnIn={row.turnIn} turnInKey={row.writ.turnIn} />
-                </p>
-                <p className="mt-1.5 text-xs text-faint">
-                  Cumul : {formatInteger(reputation)} rép. · <Money copper={net} />
-                </p>
-              </li>
-            ))}
-          </ol>
-        )}
+                .{" "}
+                {!plan.reached && (
+                  <span className="text-warn">
+                    Toutes les commissions au prix complet ne donnent que {formatInteger(plan.reputation)} rép. par jour : il faudra{" "}
+                    {formatInteger(Math.ceil(plan.target / plan.reputation))} jours.
+                  </span>
+                )}
+              </p>
+              <div className="mt-3 flex flex-wrap items-start gap-x-6 gap-y-3">
+                <AddToShopping lines={shoppingLines(plan.steps.map((step) => step.row))} label="Tout le plan dans la liste d'achats" />
+                {choices.size > 0 && <TrackPlanForm writIds={plan.steps.map((step) => step.row.writ.id)} characters={[...choices.values()]} chosen={chosen} />}
+                {tracking.size > 0 && (
+                  <form action={untrackWritsAction}>
+                    <button type="submit" className="pt-2 text-sm text-muted hover:text-danger hover:underline">
+                      Retirer les {formatInteger(tracking.size)} commissions du suivi
+                    </button>
+                  </form>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+        {plan.steps.length > 0 && <PlanZones rows={plan.steps.map((step) => step.row)} context={context} />}
       </section>
 
       <section aria-labelledby="writ-list-title" className="mt-10">
         <SectionTitle aside={`${formatInteger(shown.length)} sur ${formatInteger(rows.length)}`}>
           <span id="writ-list-title">Toutes les commissions</span>
         </SectionTitle>
+        <nav aria-label="Rang" className="segmented mt-2 w-fit">
+          {[{ value: "", label: "Tous" }, ...TIER_ORDER.map((tier) => ({ value: tier, label: TIER_LABELS[tier] }))].map(({ value, label }) => (
+            <Link key={label} href={writsHref(params, { tier: value })} prefetch={false} scroll={false} aria-current={(filter.tier ?? "") === value ? "true" : undefined}>
+              {label}
+            </Link>
+          ))}
+        </nav>
         <FilterForm action="/writs" active={writFilterActive(filter)}>
-          {house && filter.house !== null && <input type="hidden" name="house" value={house.id} />}
+          <KeptParams params={params} except={["q", "prof", "zone", "craft", "sort", "group"]} />
           <TextFilterInput name="q" label="Objet" value={filter.text.raw} placeholder="Tisse-ombre, potion…" />
-          <SelectFilter name="tier" label="Rang" value={filter.tier ?? ""} all="Tous les rangs" options={TIER_ORDER.map((tier) => ({ value: tier, label: TIER_LABELS[tier] }))} />
           <SelectFilter
             name="prof"
             label="Métier"
@@ -165,7 +240,7 @@ export default async function WritsPage({ searchParams }: PageProps<"/writs">) {
               </Link>
             </p>
           ) : (
-            <WritTable rows={shown} names={names} caption="Commissions d'artisan" grouped={filter.group === "zone"} />
+            <WritTable rows={shown} caption="Commissions d'artisan" grouped={filter.group === "zone"} context={context} />
           )}
         </div>
       </section>
@@ -197,6 +272,11 @@ export default async function WritsPage({ searchParams }: PageProps<"/writs">) {
             commission varie beaucoup d&apos;un jour à l&apos;autre : regardez le jour indiqué sous chaque prix. Commission de l&apos;hôtel des
             ventes non comptée à l&apos;achat. Une commission ou un objet déjà en sac est compté à son prix : vendu, il rapporterait autant.
           </li>
+          <li>
+            Plan du jour : les commissions au prix complet, les moins chères d&apos;abord, jusqu&apos;à la réputation voulue ; chacune une fois, car
+            une commission se rend une fois par jour mais des commissions différentes ne se limitent pas. Suivre le plan crée une tâche
+            journalière par commission dans la page Listes, à cocher ici ou là-bas.
+          </li>
           <li>Une commission acceptée expire quelques heures plus tard (9 h relevées par Method) : ne l&apos;acceptez qu&apos;avec l&apos;objet en main.</li>
         </ul>
       </section>
@@ -204,8 +284,78 @@ export default async function WritsPage({ searchParams }: PageProps<"/writs">) {
   );
 }
 
-/** D'où viennent les prix : la maison NaowhForever utilisée, et les autres maisons relevées à choisir. */
-function PriceSource({ houses, house, economy }: { houses: readonly NaowhHouse[]; house: NaowhHouse | null; economy: Awaited<ReturnType<typeof loadWritsPage>>["economy"] }) {
+/** Plan du jour, zone par zone : chaque zone dans sa couleur, ses commissions dans l'ordre du coût. */
+function PlanZones({ rows, context }: { rows: readonly WritRow[]; context: WritTableContext }) {
+  return (
+    <ol className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-3" aria-label="Plan du jour par zone">
+      {groupWritRows(rows).map((group) => {
+        const reputation = group.rows.reduce((total, row) => total + row.reputation, 0);
+        const net = group.rows.reduce((total, row) => total + (row.net ?? 0), 0);
+        return (
+          <li key={group.zone ?? "inconnu"} className="panel writ-plan-zone p-4" data-zone-tone={zoneTone(group.zone) ?? undefined}>
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              <h3 className="writ-zone-name">{group.zone === null ? "Lieu inconnu" : zoneLabel(group.zone)}</h3>
+              <span className="text-xs text-muted">
+                {formatInteger(group.rows.length)} commission{group.rows.length > 1 ? "s" : ""} · {formatInteger(reputation)} rép. · <Money copper={net} />
+              </span>
+            </div>
+            <ul className="mt-2 divide-y divide-line">
+              {group.rows.map((row) => (
+                <li key={row.writ.id} className="writ-plan-step py-2.5 pl-3" data-craftable={row.craft ? "" : undefined}>
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
+                      <ItemName itemKey={String(row.writ.item)} names={context.names} />
+                      {row.writ.count > 1 && <span className="text-muted">× {formatInteger(row.writ.count)}</span>}
+                      <TierBadge tier={row.writ.tier} />
+                    </span>
+                    <span className="font-semibold">
+                      <CostPer100 copper={row.costPer100} /> <span className="text-xs font-normal text-muted">/ 100 rép.</span>
+                    </span>
+                  </div>
+                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+                    <span>
+                      Commission <Money copper={row.writPrice?.copper ?? null} />
+                    </span>
+                    <span>
+                      {row.item?.source === "fabrication" ? "Fabrication" : "Objet"} <Money copper={row.item?.cost ?? null} />
+                    </span>
+                    <span>
+                      Rapporte <Money copper={row.net} />
+                    </span>
+                  </div>
+                  {row.craft && (
+                    <p className="mt-1 text-xs">
+                      <span className="text-ok">✓ Vous savez le fabriquer :</span> <Crafters crafters={row.craft.crafters} />
+                    </p>
+                  )}
+                  <p className="mt-1 text-xs">
+                    <TurnInPlace turnIn={row.turnIn} turnInKey={row.writ.turnIn} />
+                  </p>
+                  <WritTracking track={context.tracking.get(row.writ.id)} trackers={context.trackers} />
+                </li>
+              ))}
+            </ul>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** D'où viennent les prix : la maison NaowhForever utilisée, au choix parmi les maisons relevées. */
+function PriceSource({
+  houses,
+  house,
+  economy,
+  params,
+  now,
+}: {
+  houses: readonly NaowhHouse[];
+  house: NaowhHouse | null;
+  economy: Awaited<ReturnType<typeof loadWritsPage>>["economy"];
+  params: SearchParams;
+  now: Date;
+}) {
   if (!house) {
     return (
       <p className="mt-2 text-sm text-muted">
@@ -215,23 +365,34 @@ function PriceSource({ houses, house, economy }: { houses: readonly NaowhHouse[]
     );
   }
   return (
-    <div className="mt-2 text-sm text-muted">
+    <div className="mt-3 flex flex-wrap items-end justify-between gap-3 text-sm text-muted">
       <p>
-        Prix « The Market » de NaowhForever (médiane du dernier jour relevé), maison <span className="font-semibold text-text">{naowhHouseLabel(house)}</span>
-        {house.scannedAt && <>, dernier scan le {formatDateTime(house.scannedAt)}</>}. Objet absent de ce relevé : prix d&apos;Auctionator.
+        Prix « The Market » de NaowhForever (médiane du dernier jour relevé)
+        {houses.length <= 1 && (
+          <>
+            , maison <span className="font-semibold text-text">{naowhHouseLabel(house)}</span>
+          </>
+        )}
+        {house.scannedAt && <>, scan {formatRelative(house.scannedAt, now)}</>}. Objet absent du relevé : prix d&apos;Auctionator.
       </p>
       {houses.length > 1 && (
-        <nav aria-label="Maison des prix" className="mt-1.5 flex flex-wrap items-center gap-2">
-          <span className="eyebrow">Autre maison</span>
-          {houses
-            .filter((other) => other.id !== house.id)
-            .map((other) => (
-              <Link key={other.id} href={`/writs?house=${other.id}`} prefetch={false} scroll={false} className="badge hover:text-gold">
-                {naowhHouseLabel(other)}
-                {other.scannedAt && <span className="text-faint"> · {formatDateTime(other.scannedAt)}</span>}
-              </Link>
-            ))}
-        </nav>
+        <Form action="/writs" prefetch={false} scroll={false} className="flex flex-wrap items-end gap-2">
+          <KeptParams params={params} except={["house"]} />
+          <label className="block">
+            <span className="eyebrow">Maison des prix</span>
+            <select className="field mt-1.5 block" name="house" defaultValue={String(house.id)}>
+              {houses.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {naowhHouseLabel(option)}
+                  {option.scannedAt ? ` · scan ${formatRelative(option.scannedAt, now)}` : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button className="button" type="submit">
+            Changer
+          </button>
+        </Form>
       )}
     </div>
   );
@@ -302,18 +463,22 @@ function Places() {
   );
 }
 
-/** Réputation de vos personnages auprès de la faction, et le chemin jusqu'au palier suivant et à Exalté. */
-function Standings({ standings, plan }: { standings: readonly WritStanding[]; plan: DailyPlan }) {
+/**
+ * Réputation de vos personnages auprès de la faction. Palier suivant : les commissions les moins chères qui
+ * le donnent (en un jour si elles suffisent) ; Exalté : au rythme du plan du jour.
+ */
+function Standings({ standings, plan, rows }: { standings: readonly WritStanding[]; plan: DailyPlan; rows: readonly WritRow[] }) {
   return (
     <section aria-labelledby="writ-standings-title" className="mt-10">
-      <SectionTitle aside={plan.steps.length > 0 ? `Estimation au rythme des ${plan.steps.length} moins chères par jour` : undefined}>
+      <SectionTitle aside={plan.steps.length > 0 ? `Exalté estimé au rythme du plan du jour : ${formatInteger(plan.reputation)} rép. par jour` : undefined}>
         <span id="writ-standings-title">Vos personnages</span>
       </SectionTitle>
       <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
         {standings.map(({ character, faction, value }) => {
           const standing = value === null ? null : standingOf(value);
           const exalted = standing ? goalEstimate(standing.toExalted, plan) : null;
-          const next = standing?.next ? goalEstimate(standing.next.missing, plan) : null;
+          const nextPlan = standing?.next ? goalPlan(rows, standing.next.missing) : null;
+          const nextLate = nextPlan && !nextPlan.reached ? goalEstimate(nextPlan.target, nextPlan) : null;
           return (
             <li key={`${character.id}-${faction}`} className="panel p-4" data-class={classKey(character.class)}>
               <div className="flex items-baseline justify-between gap-2 text-sm">
@@ -328,10 +493,17 @@ function Standings({ standings, plan }: { standings: readonly WritStanding[]; pl
                   {standing.next && (
                     <li>
                       {standing.next.label} dans {formatInteger(standing.next.missing)} rép.
-                      {next && next.days > 0 && (
+                      {nextPlan && nextPlan.steps.length > 0 && nextPlan.reached && (
                         <>
                           {" "}
-                          · ≈ {formatInteger(next.days)} j · <Money copper={next.net} />
+                          · aujourd&apos;hui avec {formatInteger(nextPlan.steps.length)} commission{nextPlan.steps.length > 1 ? "s" : ""} ·{" "}
+                          <Money copper={nextPlan.net} />
+                        </>
+                      )}
+                      {nextLate && nextLate.days > 0 && (
+                        <>
+                          {" "}
+                          · ≈ {formatInteger(nextLate.days)} j · <Money copper={nextLate.net} />
                         </>
                       )}
                     </li>

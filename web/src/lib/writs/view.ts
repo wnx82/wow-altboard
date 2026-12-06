@@ -40,7 +40,12 @@ export type WritFilter = {
   group: WritGrouping;
   /** Maison NaowhForever choisie ; null pour la plus récemment scannée. */
   house: number | null;
+  /** Réputation voulue pour le plan du jour ; null pour celle qui manque au palier suivant. */
+  goal: number | null;
 };
+
+/** Réputation voulue la plus grande : tout le chemin de Neutre à Exalté. */
+export const MAX_GOAL = 42_000;
 
 export function readWritFilter(params: SearchParams): WritFilter {
   const tier = param(params, "tier");
@@ -48,6 +53,7 @@ export function readWritFilter(params: SearchParams): WritFilter {
   const zone = Number(param(params, "zone"));
   const sort = param(params, "sort");
   const house = Number(param(params, "house"));
+  const goal = Number(param(params, "rep"));
   return {
     tier: (TIER_ORDER as readonly string[]).includes(tier) ? (tier as WritTier) : null,
     profession: Object.hasOwn(PROFESSION_LABELS, profession) ? (profession as WritProfession) : null,
@@ -57,6 +63,7 @@ export function readWritFilter(params: SearchParams): WritFilter {
     sort: Object.hasOwn(WRIT_SORTS, sort) ? (sort as WritSort) : "cost",
     group: param(params, "group") === "none" ? "none" : "zone",
     house: Number.isSafeInteger(house) && house > 0 ? house : null,
+    goal: Number.isSafeInteger(goal) && goal > 0 ? Math.min(goal, MAX_GOAL) : null,
   };
 }
 
@@ -107,4 +114,29 @@ export function groupWritRows(rows: readonly WritRow[]): WritGroup[] {
   }
   const list = [...groups].map(([zone, members]) => ({ zone, rows: members }));
   return [...list.filter((group) => group.zone !== null), ...list.filter((group) => group.zone === null)];
+}
+
+/**
+ * Paramètres de l'adresse à garder en champs cachés dans un autre formulaire de la page (la maison et
+ * la réputation voulue dans les filtres du tableau, les filtres dans le formulaire du plan).
+ */
+export function keptParams(params: SearchParams, keys: readonly string[]): { name: string; value: string }[] {
+  return keys.flatMap((name) => {
+    const value = param(params, name);
+    return value === "" ? [] : [{ name, value }];
+  });
+}
+
+/** Paramètres de l'adresse que la page lit. */
+export const WRIT_PARAMS = ["q", "tier", "prof", "zone", "craft", "sort", "group", "house", "rep"] as const;
+
+/** Adresse de la page avec des paramètres changés (vide : retiré), les autres paramètres connus gardés. */
+export function writsHref(params: SearchParams, changes: Readonly<Record<string, string>>): string {
+  const query = new URLSearchParams();
+  for (const name of WRIT_PARAMS) {
+    const value = Object.hasOwn(changes, name) ? changes[name] : param(params, name);
+    if (value) query.set(name, value);
+  }
+  const text = query.toString();
+  return text ? `/writs?${text}` : "/writs";
 }

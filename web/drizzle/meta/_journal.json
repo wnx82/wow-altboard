@@ -218,6 +218,13 @@
       "when": 1796555020572,
       "tag": "0030_watched_cooldowns",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796583769263,
+      "tag": "0031_writs_tracking_shopping",
+      "breakpoints": true
     }
   ]
 }

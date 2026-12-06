@@ -1581,7 +1581,8 @@ export const characterTags = pgTable(
 );
 
 // Tâche à refaire chaque jour ou chaque semaine, pour les personnages choisis. Survit à la
-// réinitialisation des personnages ; ses liens et ses coches, non.
+// réinitialisation des personnages ; ses liens et ses coches, non. source_key : tâche créée par une
+// autre page, une seule par clé (« writ:264158 » pour une commission suivie depuis la page Commissions).
 export const checklistItems = pgTable(
   "checklist_items",
   {
@@ -1589,12 +1590,14 @@ export const checklistItems = pgTable(
     label: text("label").notNull(),
     period: text("period").notNull(),
     position: integer("position").notNull(),
+    sourceKey: text("source_key"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     check("checklist_items_period_check", sql`${t.period} in ('daily', 'weekly')`),
     check("checklist_items_label_check", sql`char_length(${t.label}) between 1 and 80`),
+    uniqueIndex("checklist_items_source_key_idx").on(t.sourceKey),
   ],
 );
 
@@ -1622,6 +1625,25 @@ export const checklistChecks = pgTable(
   (t) => [
     primaryKey({ columns: [t.itemId, t.characterId, t.periodStart] }),
     foreignKey({ columns: [t.itemId, t.characterId], foreignColumns: [checklistItemCharacters.itemId, checklistItemCharacters.characterId] }).onDelete("cascade"),
+  ],
+);
+
+// Liste d'achats : un objet du jeu par ligne, sa quantité et d'où il vient (« Commissions »).
+// Ajouter un objet déjà présent augmente sa quantité et le remet à acheter. checked_at : acheté.
+export const shoppingItems = pgTable(
+  "shopping_items",
+  {
+    id: id(),
+    itemId: integer("item_id").notNull(),
+    quantity: integer("quantity").notNull(),
+    source: text("source"),
+    checkedAt: ts("checked_at"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("shopping_items_item_key").on(t.itemId),
+    check("shopping_items_values_check", sql`${t.itemId} > 0 and ${t.quantity} between 1 and 100000 and (${t.source} is null or char_length(${t.source}) between 1 and 40)`),
   ],
 );
 

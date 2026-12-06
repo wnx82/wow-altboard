@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { TIER_POUCH, writRow } from "./analysis";
 import { CRATES, ITEM_NAMES, TURN_INS, WRITS, ZONE_NAMES } from "./data";
-import { groupWritRows, readWritFilter, writFilterActive, ZONE_TONE_COUNT, zoneLabel, zoneTone } from "./view";
+import { groupWritRows, keptParams, MAX_GOAL, readWritFilter, writFilterActive, writsHref, ZONE_TONE_COUNT, zoneLabel, zoneTone } from "./view";
 
 // Cohérence du fichier généré par tools/make-writs-data.mjs.
 
@@ -63,6 +63,25 @@ describe("données des commissions", () => {
     // La maison n'est pas un filtre du tableau ; la liste sans regroupement, si.
     assert.equal(writFilterActive(readWritFilter({ house: "12" })), false);
     assert.equal(writFilterActive(readWritFilter({ group: "none" })), true);
+  });
+
+  test("réputation voulue : entier positif, plafonné à tout le chemin vers Exalté ; pas un filtre du tableau", () => {
+    assert.equal(readWritFilter({}).goal, null);
+    assert.equal(readWritFilter({ rep: "1500" }).goal, 1_500);
+    assert.equal(readWritFilter({ rep: "999999" }).goal, MAX_GOAL);
+    for (const rep of ["0", "-5", "12.5", "abc", ""]) assert.equal(readWritFilter({ rep }).goal, null, rep);
+    assert.equal(writFilterActive(readWritFilter({ rep: "1500" })), false);
+  });
+
+  test("adresses de la page : paramètres connus gardés, changés ou retirés", () => {
+    const params = { tier: "expert", house: "12", rep: "900", evil: "x", q: ["Tisse", "autre"] };
+    assert.equal(writsHref(params, { tier: "" }), "/writs?q=Tisse&house=12&rep=900");
+    assert.equal(writsHref(params, { tier: "artisan" }), "/writs?q=Tisse&tier=artisan&house=12&rep=900");
+    assert.equal(writsHref({}, {}), "/writs");
+    assert.deepEqual(keptParams(params, ["house", "rep", "zone"]), [
+      { name: "house", value: "12" },
+      { name: "rep", value: "900" },
+    ]);
   });
 
   test("regroupement par zone : ordre du tri gardé, lieux inconnus à la fin", () => {
