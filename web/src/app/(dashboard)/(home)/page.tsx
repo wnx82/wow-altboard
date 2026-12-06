@@ -10,6 +10,7 @@ import { ServerStatusChips, ServerStatusTiles } from "@/components/server-status
 import { TrendChart, type TrendPoint } from "@/components/trend-chart";
 import { Money, StatTile } from "@/components/ui";
 import { WatchListPanel, type WatchAlert } from "@/components/watch-list";
+import { WatchedCooldownsPanel } from "@/components/watched-cooldowns";
 import { getDatabase } from "@/db/client";
 import { requireSession } from "@/lib/auth/session";
 import { pickChampions } from "@/lib/dashboard/champions";
@@ -23,6 +24,7 @@ import { itemLabel, itemQuality } from "@/lib/economy/load";
 import { KIND_LABELS } from "@/lib/economy/opportunities";
 import { latestOpportunities } from "@/lib/economy/runs";
 import { loadCooldownBoard } from "@/lib/professions/board";
+import { loadWatchedPanel } from "@/lib/professions/watched-view";
 import { formatCopperShort, formatDay, itemHref } from "@/lib/economy/view";
 import { isConfigured } from "@/lib/status/config";
 import { syncStatusRuntime } from "@/lib/status/runtime";
@@ -65,6 +67,7 @@ export default async function CharactersPage() {
     ),
     loadCooldownBoard(db, characters, now),
   ]);
+  const watched = await loadWatchedPanel(db, cooldowns);
   const watch = buildWatchList(characters, watchFacts, machines, now);
   const watchAlerts: WatchAlert[] = triggered.map((alert) => ({
     id: alert.id,
@@ -171,6 +174,10 @@ export default async function CharactersPage() {
       </div>
 
       <WatchListPanel list={watch} alerts={watchAlerts} />
+
+      {characters.length > 0 && (
+        <WatchedCooldownsPanel entries={watched.entries} now={now.toISOString()} soonSeconds={cooldowns.options.soonSeconds} notices={watched.notices} />
+      )}
 
       {characters.length > 0 && <CooldownBoard board={cooldowns} now={now.toISOString()} professions={byProfession} />}
 

@@ -37,6 +37,7 @@ const row = (overrides: Partial<CooldownRow>): CooldownRow => ({
   profitCopper: null,
   profitPerDayCopper: null,
   alternatives: 0,
+  spells: [17187],
   ...overrides,
 });
 

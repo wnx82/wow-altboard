@@ -83,7 +83,7 @@ export function cooldownSoonEvent(facts: readonly CooldownFact[]): NotificationE
   const text =
     facts.length === 1
       ? `${facts[0].cooldown} disponible pour ${facts[0].character} dans ${formatDuration(facts[0].seconds ?? 0)}.`
-      : `${facts.length} cooldowns de métier disponibles dans moins d'une heure : ${facts
+      : `${facts.length} cooldowns de métier bientôt disponibles : ${facts
           .map((fact) => `${fact.cooldown} pour ${fact.character} (${formatDuration(fact.seconds ?? 0)})`)
           .join(", ")}.`;
   return { key: "cooldownSoon", event: "cooldown.soon", text, data: { cooldowns: facts } };
@@ -102,6 +102,9 @@ export function cooldownIdleEvent(facts: readonly CooldownFact[]): NotificationE
 /**
  * Cooldowns devenus disponibles, bientôt disponibles ou inutilisés depuis le passage précédent.
  * `previous` null : premier relevé ; l'état prend les valeurs du moment et rien n'est annoncé.
+ * `soonSeconds` : délai du rappel « bientôt disponible ». `announced` : lignes qui peuvent être
+ * annoncées (les cooldowns suivis) ; l'état des autres avance quand même, si bien qu'un cooldown
+ * suivi plus tard n'annonce rien de son passé.
  */
 export function cooldownNotifications(
   rows: readonly CooldownRow[],
@@ -109,6 +112,7 @@ export function cooldownNotifications(
   now: Date,
   soonSeconds: number,
   wanted: ReadonlySet<NotifyEventKey>,
+  announced: (row: CooldownRow) => boolean = () => true,
 ): { events: NotificationEvent[]; notices: CooldownNotices } {
   const nowMs = now.getTime();
   const notices: CooldownNotices = {};
@@ -124,15 +128,16 @@ export function cooldownNotifications(
     for (const kind of KINDS) if (previous?.[key]?.[kind] === expiresAt) mark[kind] = expiresAt;
     const state = stateOf(row, nowMs, soonSeconds);
     const seconds = Math.round(Math.abs(nowMs - Date.parse(expiresAt)) / 1000);
+    const announce = announced(row);
     if (AVAILABLE.has(state)) {
-      if (mark.ready !== expiresAt) ready.push(factOf(row, state));
-      if (seconds >= IDLE_SECONDS && mark.idle !== expiresAt) idle.push(factOf(row, state, seconds));
+      if (announce && mark.ready !== expiresAt) ready.push(factOf(row, state));
+      if (announce && seconds >= IDLE_SECONDS && mark.idle !== expiresAt) idle.push(factOf(row, state, seconds));
       mark.ready = expiresAt;
       if (seconds >= IDLE_SECONDS) mark.idle = expiresAt;
       // Plus jamais « bientôt » pour cette recharge.
       mark.soon = expiresAt;
     } else if (state === "soon") {
-      if (mark.soon !== expiresAt) soon.push(factOf(row, state, seconds));
+      if (announce && mark.soon !== expiresAt) soon.push(factOf(row, state, seconds));
       mark.soon = expiresAt;
     }
     if (Object.keys(mark).length > 0) notices[key] = mark;

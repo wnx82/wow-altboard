@@ -3,6 +3,7 @@ import { after, before, beforeEach, describe, test } from "node:test";
 import { openTestDatabase, type TestDatabase } from "@/db/testing";
 import { createAgentToken } from "@/lib/agent-tokens";
 import { brusselsMidnight } from "@/lib/professions/period";
+import { readWatchedCooldowns, writeWatchedCooldowns } from "@/lib/professions/watched";
 import { cooldownDocument, NOW } from "@/lib/professions/test-document";
 import { processSync } from "@/lib/sync/process";
 import { weeklyFacts } from "./collect";
@@ -11,8 +12,9 @@ import { weeklyEvent } from "./events";
 import { notifyPass } from "./runtime";
 
 // Passage des notifications sur la base de test, après une vraie synchronisation du document
-// fictif des métiers : Élodie (transmutation prête, composants manquants), Zoé (transmutation en
-// recharge pour 22 h 30), Ægir (tamis à sel prêt). Le webhook est simulé : rien ne sort du test.
+// fictif des métiers : Élodie (transmutation d'arcanite prête, composants manquants), Zoé
+// (transmutation de vrai-argent en recharge pour 22 h 30), Ægir (tamis à sel prêt). Le webhook est
+// simulé : rien ne sort du test.
 
 const HOUR = 3_600_000;
 const at = (hours: number) => new Date(NOW.getTime() + hours * HOUR);
@@ -49,6 +51,8 @@ describe("notifications des cooldowns : passage en base", () => {
 
   test("relevé sans annonce, puis bientôt disponible, résumé du matin et disponible, chacun une fois", async () => {
     await writeNotifySettings(database.db, { url: "https://n8n.exemple/w", events: ["cooldownReady", "cooldownSoon", "cooldownDaily"] }, NOW);
+    // Le vrai-argent de Zoé suivi, avec le rappel par défaut (une heure).
+    await writeWatchedCooldowns(database.db, { spells: [11480, 17187], noticeMinutes: 60 }, NOW);
     // Premier passage : l'état des notifications naît ; deuxième : celui des cooldowns. Rien du passé.
     await pass(NOW);
     await pass(at(0.1));
@@ -74,8 +78,40 @@ describe("notifications des cooldowns : passage en base", () => {
     assert.equal(sent.length, 3);
   });
 
+  test("par défaut, seuls l'étoffe lunaire et l'arcanite sont annoncés ; le résumé du matin couvre tout", async () => {
+    assert.deepEqual(await readWatchedCooldowns(database.db), { spells: [18560, 17187], noticeMinutes: 60 });
+    await writeNotifySettings(database.db, { url: "https://n8n.exemple/w", events: ["cooldownReady", "cooldownSoon", "cooldownDaily"] }, NOW);
+    await pass(NOW);
+    await pass(at(0.1));
+    // Zoé (vrai-argent, non suivi) : ni rappel ni disponibilité ; elle reste dans le résumé du matin.
+    await pass(at(21.6));
+    await pass(at(23));
+    assert.deepEqual(
+      sent.map((event) => event.event),
+      ["cooldown.daily"],
+    );
+    assert.match(sent[0].text, /Transmutation pour Zoé D'Ambre à /);
+  });
+
+  test("rappel réglé à deux heures : annoncé deux heures avant la fin, une seule fois", async () => {
+    await writeNotifySettings(database.db, { url: "https://n8n.exemple/w", events: ["cooldownSoon"] }, NOW);
+    await writeWatchedCooldowns(database.db, { spells: [11480], noticeMinutes: 120 }, NOW);
+    await pass(NOW);
+    await pass(at(0.1));
+    await pass(at(20.4));
+    assert.equal(sent.length, 0);
+    await pass(at(20.6));
+    assert.deepEqual(
+      sent.map((event) => [event.event, event.text]),
+      [["cooldown.soon", "Transmutation disponible pour Zoé D'Ambre dans 1 h 54."]],
+    );
+    await pass(at(21.6));
+    assert.equal(sent.length, 1);
+  });
+
   test("décochés : l'état est effacé, et l'activation suivante ne rappelle rien du passé", async () => {
     await writeNotifySettings(database.db, { url: "https://n8n.exemple/w", events: ["level"] }, NOW);
+    await writeWatchedCooldowns(database.db, { spells: [11480], noticeMinutes: 60 }, NOW);
     await pass(NOW);
     await pass(at(23));
     await writeNotifySettings(database.db, { events: ["cooldownReady"] }, at(23));

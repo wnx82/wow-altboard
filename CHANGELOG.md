@@ -4,6 +4,29 @@ Deux versions, chacune en SemVer : le **site** (`web/package.json`) et l'**agent
 (`agent/Directory.Build.props`, étiquette `agent-vX.Y.Z` pour une release). Le pied de page du
 tableau de bord affiche les deux. Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## Site 0.43.0 — 2026-12-06
+
+Comptes regroupés avec leurs personnages, et cooldowns suivis (étoffe lunaire, barre d'arcanite)
+mis en avant et notifiés sur le téléphone. Migration `0030_watched_cooldowns` (ajouts seuls).
+
+### Ajouté
+
+- Page **Comptes** : chaque compte liste ses personnages (classe, niveau, serveur, métiers, or),
+  avec une pastille par cooldown suivi (prêt, ou compte à rebours). Les comptes favoris d'abord.
+- Panneau **Cooldowns suivis** en haut de la page Comptes et de l'accueil : un bloc par cooldown
+  suivi, chaque personnage avec son état et son compte à rebours en direct, et l'état des
+  notifications du téléphone.
+- **Paramètres → Cooldowns suivis** : cooldowns à suivre, par recette (étoffe lunaire et
+  transmutation d'arcanite par défaut), et délai du rappel avant la fin de la recharge (15 min à
+  12 h, une heure par défaut).
+
+### Modifié
+
+- Notifications `cooldown.soon`, `cooldown.ready` et `cooldown.idle` : seulement pour les cooldowns
+  suivis (les transmutations d'une heure de WoW Forever n'inondent plus le téléphone) ; le rappel
+  part au délai choisi au lieu d'une heure fixe. Le résumé du matin couvre toujours tous les
+  cooldowns. Les cases restent à cocher dans Paramètres → Notifications.
+
 ## Site 0.42.0 — 2026-12-02
 
 Premiers vrais fichiers `CraftTracker.lua` (alchimie et couture ouvertes en jeu le 2026-12-02), écrits

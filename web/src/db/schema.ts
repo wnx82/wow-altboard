@@ -1691,11 +1691,17 @@ export const appSettings = pgTable(
     // et jour de la semaine (1 lundi à 7 dimanche, null : 3, mercredi).
     resetHour: smallint("reset_hour"),
     resetWeekday: smallint("reset_weekday"),
+    // Cooldowns de métier suivis (mis en avant, seuls notifiés), par sort ; un cooldown d'objet sous
+    // l'opposé de l'objet. Null : étoffe lunaire et transmutation d'arcanite.
+    watchedCooldownSpells: jsonb("watched_cooldown_spells").$type<number[]>(),
+    // Rappel avant la fin d'une recharge suivie, en minutes. Null : 60.
+    cooldownNoticeMinutes: smallint("cooldown_notice_minutes"),
     updatedAt: updatedAt(),
   },
   (t) => [
     check("app_settings_single_row_check", sql`${t.id} = 1`),
     check("app_settings_reset_check", sql`(${t.resetHour} is null or ${t.resetHour} between 0 and 23) and (${t.resetWeekday} is null or ${t.resetWeekday} between 1 and 7)`),
+    check("app_settings_cooldown_notice_check", sql`${t.cooldownNoticeMinutes} is null or ${t.cooldownNoticeMinutes} between 5 and 1440`),
   ],
 );
 

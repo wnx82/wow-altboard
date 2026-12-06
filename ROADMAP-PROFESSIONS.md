@@ -64,6 +64,7 @@ installés ; aucun ne journalise les crafts).
 | 3 | PROF-20 à PROF-23, PROF-27, PROF-28 : notifications, API, exports, récoltes, documentation, release | Fait (5c68309), déployé le 2026-12-01 ; PROF-23 abandonné |
 | — | PROF-24 : addon complémentaire | Abandonné (décision du 2026-12-01) |
 | 4 | Premiers vrais fichiers : Craft Tracker 2.1.0 (agent 0.14.0), tamis à sel, débordement d'horloge, faux marquages NaowhForever (site 0.42.0) | Fait le 2026-12-02 |
+| 5 | Cooldowns suivis (étoffe lunaire, barre d'arcanite) : panneau sur l'accueil et Comptes, personnages regroupés par compte, notifications limitées aux cooldowns suivis avec un rappel réglable (site 0.43.0) | Fait, déployé le 2026-12-06 |
 
 ## Tableau de bord
 

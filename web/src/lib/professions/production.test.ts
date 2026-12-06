@@ -38,6 +38,7 @@ const row = (overrides: Partial<CooldownRow>): CooldownRow => ({
   profitCopper: null,
   profitPerDayCopper: null,
   alternatives: 0,
+  spells: [17187],
   ...overrides,
 });
 
@@ -116,8 +117,8 @@ describe("centre de production", () => {
 
   test("choix de la transmutation : la plus rentable du cooldown partagé, par jour au cycle observé", () => {
     const groups: BoardGroup[] = [
-      { key: "g1", label: "Transmutation", skillLine: 171, durationSeconds: 82_800, cycleSeconds: 86_400, spells: [11479, 17187] },
-      { key: "s99", label: "Élixir", skillLine: 171, durationSeconds: null, cycleSeconds: null, spells: [99] },
+      { key: "g1", label: "Transmutation", skillLine: 171, durationSeconds: 82_800, cycleSeconds: 86_400, spells: [11479, 17187], recipes: [{ spellId: 11479, label: "Transmutation" }, { spellId: 17187, label: "Transmutation" }] },
+      { key: "s99", label: "Élixir", skillLine: 171, durationSeconds: null, cycleSeconds: null, spells: [99], recipes: [{ spellId: 99, label: "Élixir" }] },
     ];
     const input = (spellId: number, outputName: string, profit: number | null): RecipeInput => ({
       spellId,

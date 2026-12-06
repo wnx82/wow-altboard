@@ -10,6 +10,7 @@ import { itemLabel, listMarkets } from "@/lib/economy/load";
 import { itemHref } from "@/lib/economy/view";
 import { loadCooldownBoard } from "@/lib/professions/board";
 import { DEFAULT_ENGINE_OPTIONS } from "@/lib/professions/engine";
+import { isWatched, readWatchedCooldowns } from "@/lib/professions/watched";
 import { brusselsDay, PLAYER_TIME_ZONE } from "@/lib/wow/format";
 import { COOLDOWN_EVENTS, type NotifyEventKey, type NotifySettings } from "./config";
 import { cooldownDigest, cooldownNotifications } from "./cooldowns";
@@ -47,6 +48,7 @@ export async function collectEvents(db: Database, settings: NotifySettings, want
   // effacé, et le premier passage après l'activation le relève sans rien annoncer du passé.
   const cooldownsWanted = COOLDOWN_EVENTS.some((key) => wanted.has(key));
   const board = cooldownsWanted ? await loadCooldownBoard(db, (await listCharacters(db)).filter((character) => !character.hidden), now) : null;
+  const watched = board ? await readWatchedCooldowns(db) : null;
   const crossed = await db.transaction(async (tx) => {
     const [state] = await tx.select().from(t.notificationState).where(eq(t.notificationState.id, 1)).for("update");
     if (!state) {
@@ -98,7 +100,12 @@ export async function collectEvents(db: Database, settings: NotifySettings, want
     const prices = await noticeAlerts(tx, alerts, now);
 
     const soonSeconds = board?.options.soonSeconds ?? DEFAULT_ENGINE_OPTIONS.soonSeconds;
-    const cooldowns = board ? cooldownNotifications(board.rows, state.cooldownNotices, now, soonSeconds, wanted) : { events: [], notices: null };
+    // Seuls les cooldowns suivis sont annoncés, avec le rappel choisi ; le résumé du matin les couvre tous.
+    const watchedSpells = new Set(watched?.spells ?? []);
+    const cooldowns =
+      board && watched
+        ? cooldownNotifications(board.rows, state.cooldownNotices, now, watched.noticeMinutes * 60, wanted, (row) => isWatched(row, watchedSpells))
+        : { events: [], notices: null };
     events.push(...cooldowns.events);
     const digest = cooldownDigest(board?.rows ?? [], now, soonSeconds, state.lastCooldownDigest, board !== null && wanted.has("cooldownDaily"));
     if (digest.event) events.push(digest.event);

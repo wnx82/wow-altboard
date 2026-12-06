@@ -62,6 +62,8 @@ export type CooldownRow = {
   profitPerDayCopper: number | null;
   /** Autres recettes connues du personnage pour ce même cooldown. */
   alternatives: number;
+  /** Sorts du groupe que le personnage a lancés ou connaît ; un cooldown d'objet sous l'opposé de l'objet. */
+  spells: number[];
 };
 
 export type CooldownBoard = {
@@ -88,6 +90,8 @@ export type BoardGroup = {
   /** Plus court intervalle observé entre deux utilisations d'un même personnage. */
   cycleSeconds: number | null;
   spells: number[];
+  /** Nom de chaque sort du groupe : l'objet produit par sa recette, sinon le libellé du cooldown. */
+  recipes: { spellId: number; label: string }[];
 };
 
 type GroupInfo = { key: string; label: string; durationSeconds: number | null; spells: number[]; icon: number | null };
@@ -277,6 +281,7 @@ export async function loadCooldownBoard(
       profitCopper: profit,
       profitPerDayCopper: profitPerDay(profit, cycles.get(cell.groupKey) ?? null),
       alternatives: Math.max(0, choices.length - 1),
+      spells: [...new Set([...(cell.lastSpell !== null ? [cell.lastSpell] : []), ...cell.known])].sort((a, b) => a - b),
     });
   }
 
@@ -304,14 +309,22 @@ export async function loadCooldownBoard(
     profit7: project(7),
     profit30: project(30),
     market: economy ? { label: economy.market.label, lastDay: economy.lastImport?.lastDay ?? null } : null,
-    groups: [...groups.values()].map((group) => ({
-      key: group.key,
-      label: group.label || (recipes.has(group.spells[0]) ? itemLabel(names, String(recipes.get(group.spells[0])!.outputItemId)) : `Sort ${group.spells[0]}`),
-      skillLine: group.spells.map((spellId) => recipes.get(spellId)?.skillLine ?? null).find((line) => line !== null) ?? null,
-      durationSeconds: group.durationSeconds,
-      cycleSeconds: cycles.get(group.key) ?? null,
-      spells: [...group.spells].sort((a, b) => a - b),
-    })),
+    groups: [...groups.values()].map((group) => {
+      const label = group.label || (recipes.has(group.spells[0]) ? itemLabel(names, String(recipes.get(group.spells[0])!.outputItemId)) : `Sort ${group.spells[0]}`);
+      const spells = [...group.spells].sort((a, b) => a - b);
+      return {
+        key: group.key,
+        label,
+        skillLine: group.spells.map((spellId) => recipes.get(spellId)?.skillLine ?? null).find((line) => line !== null) ?? null,
+        durationSeconds: group.durationSeconds,
+        cycleSeconds: cycles.get(group.key) ?? null,
+        spells,
+        recipes: spells.map((spellId) => {
+          const recipe = recipes.get(spellId);
+          return { spellId, label: recipe ? itemLabel(names, String(recipe.outputItemId)) : label };
+        }),
+      };
+    }),
     options,
   };
 }

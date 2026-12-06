@@ -23,9 +23,9 @@ export const NOTIFY_EVENT_LABELS: Record<NotifyEventKey, string> = {
   silent: "PC muet depuis plusieurs jours",
   price: "Alerte de prix déclenchée",
   weekly: "Rapport hebdomadaire (lundi matin)",
-  cooldownReady: "Cooldown de métier disponible",
-  cooldownSoon: "Cooldown de métier disponible dans moins d'une heure",
-  cooldownIdle: "Cooldown de métier inutilisé depuis plus d'un jour",
+  cooldownReady: "Cooldown suivi disponible",
+  cooldownSoon: "Rappel avant la fin d'un cooldown suivi (délai réglable)",
+  cooldownIdle: "Cooldown suivi inutilisé depuis plus d'un jour",
   cooldownDaily: "Résumé quotidien des cooldowns de métier (8 h)",
 };
 

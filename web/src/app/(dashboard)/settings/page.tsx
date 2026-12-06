@@ -4,6 +4,7 @@ import { EconomySettingsForm, ItemNamesImportForm } from "@/components/economy-f
 import { NotifySettingsForm, NotifyTestForm } from "@/components/notify-forms";
 import { ResetCharactersForm, StatusSettingsForm } from "@/components/settings-forms";
 import { PageHeader, SectionTitle } from "@/components/ui";
+import { WatchedCooldownsForm, type WatchedChoice } from "@/components/watched-cooldowns-form";
 import { getDatabase } from "@/db/client";
 import { requireSession } from "@/lib/auth/session";
 import { todayInBrussels } from "@/lib/economy/days";
@@ -14,6 +15,9 @@ import { createReadTokenAction, revokeReadTokenAction } from "@/lib/read-token-a
 import { listReadTokens } from "@/lib/read-tokens";
 import { maskUrl, MAX_SILENT_DAYS, NOTIFY_EVENT_LABELS, NOTIFY_EVENTS, readNotifySettings } from "@/lib/notify/config";
 import { resetCharactersAction, saveStatusSettingsAction } from "@/lib/settings/actions";
+import { loadCooldownBoard } from "@/lib/professions/board";
+import { NOTICE_MINUTE_CHOICES, readWatchedCooldowns, watchedLabels } from "@/lib/professions/watched";
+import { saveWatchedCooldownsAction } from "@/lib/professions/watched-actions";
 import { characterSummary } from "@/lib/settings/reset";
 import { readSettings } from "@/lib/settings/store";
 import { DEFAULT_LABEL, formatTarget, MAX_LABEL_LENGTH, MAX_TARGETS, type ServiceKey } from "@/lib/status/config";
@@ -26,14 +30,19 @@ export default async function SettingsPage() {
   await requireSession();
   const db = getDatabase();
   const now = new Date();
-  const [{ config }, settings, summary, catalog, notify, readTokens] = await Promise.all([
+  const [{ config }, settings, summary, catalog, notify, readTokens, watched, cooldownBoard] = await Promise.all([
     syncStatusRuntime(),
     readSettings(db),
     characterSummary(db),
     catalogSummary(db),
     readNotifySettings(db),
     listReadTokens(db),
+    readWatchedCooldowns(db),
+    // Sans personnage : les cooldowns connus seulement, sans prix ni état (aucune lecture du marché).
+    loadCooldownBoard(db, [], now),
   ]);
+  const watchedChoices = cooldownChoices(cooldownBoard.groups, watched.spells);
+  const cooldownNotices = (["cooldownSoon", "cooldownReady"] as const).filter((key) => notify.url !== null && notify.events.includes(key));
   const readUrl = `${(process.env.WOW_APP_ORIGIN ?? "").replace(/\/$/, "")}${process.env.WOW_BASE_PATH ?? ""}/api/read/professions`;
   const lines = (service: ServiceKey) => config.targets[service].map(formatTarget).join("\n");
   const fromSite = config.fromSite.auth || config.fromSite.game;
@@ -87,6 +96,28 @@ export default async function SettingsPage() {
                 <NotifyTestForm action={sendTestNotificationAction} />
               </div>
             )}
+          </div>
+        </section>
+
+        <section aria-label="Cooldowns suivis" id="cooldowns-suivis" className="scroll-mt-24">
+          <SectionTitle aside={`${watched.spells.length} suivi${watched.spells.length > 1 ? "s" : ""}`}>Cooldowns suivis</SectionTitle>
+          <div className="panel p-5">
+            <p className="mb-4 text-sm text-muted">
+              Les cooldowns de métier à ne pas rater (étoffe lunaire et barre d&apos;arcanite au départ) : mis en avant sur l&apos;accueil et la page
+              Comptes, et seuls annoncés sur le téléphone, un rappel avant la fin de la recharge puis à la disponibilité.{" "}
+              {cooldownNotices.length === 2
+                ? "Ces deux notifications sont actives."
+                : notify.url === null
+                  ? "Enregistrez d'abord un webhook dans Notifications."
+                  : "Cochez « Rappel avant la fin d'un cooldown suivi » et « Cooldown suivi disponible » dans Notifications pour les recevoir."}
+            </p>
+            <WatchedCooldownsForm
+              action={saveWatchedCooldownsAction}
+              choices={watchedChoices}
+              selected={watched.spells}
+              noticeMinutes={watched.noticeMinutes}
+              minuteChoices={NOTICE_MINUTE_CHOICES}
+            />
           </div>
         </section>
 
@@ -245,4 +276,21 @@ export default async function SettingsPage() {
       </div>
     </>
   );
+}
+
+/** Sorts proposés : ceux des cooldowns connus, puis les sorts suivis encore jamais vus (repli). */
+function cooldownChoices(groups: Awaited<ReturnType<typeof loadCooldownBoard>>["groups"], watched: readonly number[]): WatchedChoice[] {
+  const labels = watchedLabels(groups);
+  const choices = new Map<number, WatchedChoice>();
+  for (const group of groups) {
+    for (const recipe of group.recipes) {
+      if (choices.has(recipe.spellId)) continue;
+      const hint = recipe.label.localeCompare(group.label, "fr", { sensitivity: "base" }) === 0 ? null : group.label;
+      choices.set(recipe.spellId, { spellId: recipe.spellId, label: recipe.label, hint, skillLine: group.skillLine });
+    }
+  }
+  for (const spellId of watched) {
+    if (!choices.has(spellId)) choices.set(spellId, { spellId, label: labels.get(spellId) ?? `Sort ${spellId}`, hint: "jamais relevé", skillLine: null });
+  }
+  return [...choices.values()].sort((a, b) => a.label.localeCompare(b.label, "fr", { sensitivity: "base" }));
 }

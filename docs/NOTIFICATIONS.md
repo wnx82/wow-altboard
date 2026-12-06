@@ -58,9 +58,9 @@ En-têtes : `content-type: application/json`, `user-agent: WoW-AltBoard`, et
 | PC muet depuis plusieurs jours | `machine.silent` | un PC n'a rien synchronisé depuis le délai réglé ; une fois par silence : il sera de nouveau signalé seulement après une synchronisation puis un nouveau silence | `machineId`, `machine`, `lastSeenAt`, `days` |
 | Alerte de prix déclenchée | `price.alert` | le dernier prix d'un objet atteint un seuil posé sur sa fiche ([ECONOMY-ENGINE § Alertes](ECONOMY-ENGINE.md#alertes-de-prix-alertsts)) ; une fois par franchissement : l'alerte se réarme quand le prix repasse de l'autre côté du seuil. Un seuil déjà franchi quand il est posé n'est pas annoncé. Le prix change à chaque relevé reçu (Auctionator, ou scan EZAuctioneer d'un marché relié) | `alertId`, `marketId`, `market`, `itemKey`, `item`, `direction` (`below`, `above`), `thresholdCopper`, `priceCopper`, `day`, `observedAt` (heure du scan, ou `null`), `source` (`auctionator`, `ezauctioneer`), `url` (page de l'objet ; `null` sans `WOW_APP_ORIGIN`) |
 | Rapport hebdomadaire | `report.weekly` | le lundi à partir de 9 h (heure de Bruxelles), pour la semaine du lundi au dimanche précédents | `week`, `levels` (`name`, `from`, `to`), `levelsGained`, `goldStart`, `goldEnd`, `goldDelta` (cuivre), `playedSeconds`, `sessions`, `goals` (`character`, `label`) |
-| Cooldown de métier disponible | `cooldown.ready` | un cooldown relevé par Craft Tracker ([CRAFTTRACKER-DATA-MODEL](CRAFTTRACKER-DATA-MODEL.md)) peut être lancé ; une fois par fin de recharge. Un seul événement par passage, qui liste tous les cooldowns devenus disponibles. L'état réel est envoyé : « disponibilité estimée » quand le personnage a joué depuis le dernier fichier, « composants manquants » ; des données obsolètes (fichier de plus de 7 jours) ou un état inconnu ne sont jamais annoncés | `cooldowns` : `characterId`, `character`, `realm`, `account` (libellé masqué de l'écran), `cooldown`, `profession`, `state` (`ready`, `estimated`, `missing`), `stateLabel`, `expiresAt`, `profitCopper` (bénéfice d'une utilisation, `null` sans prix) |
-| Cooldown disponible dans moins d'une heure | `cooldown.soon` | fin de recharge dans moins d'une heure ; une fois par fin de recharge | `cooldowns`, comme ci-dessus, avec `seconds` (secondes restantes) |
-| Cooldown inutilisé depuis plus d'un jour | `cooldown.idle` | disponible depuis au moins 24 heures sans relance (le « cooldown oublié » des statistiques) ; une fois par fin de recharge | `cooldowns`, avec `seconds` (secondes depuis la fin de recharge) |
+| Cooldown suivi disponible | `cooldown.ready` | un cooldown **suivi** (voir plus bas) relevé par Craft Tracker ([CRAFTTRACKER-DATA-MODEL](CRAFTTRACKER-DATA-MODEL.md)) peut être lancé ; une fois par fin de recharge. Un seul événement par passage, qui liste tous les cooldowns devenus disponibles. L'état réel est envoyé : « disponibilité estimée » quand le personnage a joué depuis le dernier fichier, « composants manquants » ; des données obsolètes (fichier de plus de 7 jours) ou un état inconnu ne sont jamais annoncés | `cooldowns` : `characterId`, `character`, `realm`, `account` (libellé masqué de l'écran), `cooldown`, `profession`, `state` (`ready`, `estimated`, `missing`), `stateLabel`, `expiresAt`, `profitCopper` (bénéfice d'une utilisation, `null` sans prix) |
+| Rappel avant la fin d'un cooldown suivi | `cooldown.soon` | fin de recharge d'un cooldown suivi dans le délai réglé (une heure par défaut) ; une fois par fin de recharge | `cooldowns`, comme ci-dessus, avec `seconds` (secondes restantes) |
+| Cooldown suivi inutilisé depuis plus d'un jour | `cooldown.idle` | cooldown suivi disponible depuis au moins 24 heures sans relance (le « cooldown oublié » des statistiques) ; une fois par fin de recharge | `cooldowns`, avec `seconds` (secondes depuis la fin de recharge) |
 | Résumé quotidien des cooldowns | `cooldown.daily` | chaque jour à partir de 8 h (heure de Bruxelles) : cooldowns disponibles et ceux qui le seront dans les 24 heures. Rien de disponible ni d'attendu : rien n'est envoyé | `day`, `available` et `coming` (comme `cooldowns`), `profitCopper` (bénéfice disponible) |
 | — | `test` | bouton **Envoyer un essai** | `{}` |
 
@@ -91,6 +91,15 @@ est passée. Les personnages masqués ne sont pas annoncés.
   passages continuent de marquer ce qu'ils voient : enregistrer une adresse ne déclenche pas une
   rafale d'anciens événements.
 - Une case décochée n'est pas rattrapée : ce qui arrive pendant ce temps est perdu pour elle.
+- **Cooldowns suivis** (site 0.43.0, Paramètres → Cooldowns suivis) : les seuls que `cooldown.soon`,
+  `cooldown.ready` et `cooldown.idle` annoncent ; le résumé du matin les couvre tous. Désignés par
+  sort (`app_settings.watched_cooldown_spells`), si bien qu'un regroupement de Craft Tracker ou une
+  autre langue du client n'y change rien : un personnage en fait partie quand il a lancé ou connaît
+  l'un de ces sorts. Par défaut l'étoffe lunaire (18560) et la transmutation d'arcanite (17187), ce qui
+  écarte les transmutations d'une heure de WoW Forever. Le rappel part au délai choisi avant la fin
+  (`cooldown_notice_minutes`, 15 min à 12 h, une heure par défaut). L'état des cooldowns non suivis
+  avance quand même : en suivre un de plus n'annonce rien de son passé. Les mêmes cooldowns sont mis
+  en avant sur l'accueil et la page Comptes.
 - **Cooldowns de métier.** Le tableau des cooldowns n'est lu que si l'une de leurs quatre cases est
   cochée. Leur état (`notification_state.cooldown_notices` : par personnage et par cooldown, la fin
   de recharge déjà annoncée pour chaque type) est effacé quand aucune ne l'est ; le premier passage

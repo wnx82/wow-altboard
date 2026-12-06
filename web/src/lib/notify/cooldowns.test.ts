@@ -107,6 +107,31 @@ describe("notifications des cooldowns de métier", () => {
     assert.deepEqual(cooldownNotifications(rows, silent.notices, at(4 * HOUR), SOON, ALL).events, []);
   });
 
+  test("cooldowns suivis seulement : les autres ne sont pas annoncés, et un suivi plus tardif ne rappelle pas le passé", () => {
+    const rows = [row(1, "Élodie", "Étoffe lunaire", 2 * HOUR), row(2, "Zoé", "Transmutation", 2 * HOUR)];
+    const watched = (candidate: CooldownRow) => candidate.groupLabel === "Étoffe lunaire";
+    let notices = cooldownNotifications(rows, null, NOW, SOON, ALL, watched).notices;
+    const soon = cooldownNotifications(rows, notices, at(HOUR + 30 * 60_000), SOON, ALL, watched);
+    assert.deepEqual(
+      soon.events.map((event) => event.text),
+      ["Étoffe lunaire disponible pour Élodie dans 30 min."],
+    );
+    // L'état de Zoé avance quand même : la suivre ensuite n'annonce pas un « bientôt » déjà passé.
+    notices = soon.notices;
+    assert.equal(notices["2:g13"]?.soon, rows[1].expiresAt);
+    assert.deepEqual(cooldownNotifications(rows, notices, at(HOUR + 40 * 60_000), SOON, ALL).events, []);
+  });
+
+  test("rappel réglable : deux heures avant, plusieurs cooldowns dans un seul message", () => {
+    const rows = [row(1, "Élodie", "Étoffe lunaire", 3 * HOUR), row(2, "Zoé", "Transmutation", 3 * HOUR + 10 * 60_000)];
+    const notices = cooldownNotifications(rows, null, NOW, 2 * SOON, ALL).notices;
+    assert.deepEqual(cooldownNotifications(rows, notices, at(50 * 60_000), 2 * SOON, ALL).events, []);
+    assert.deepEqual(
+      cooldownNotifications(rows, notices, at(HOUR + 15 * 60_000), 2 * SOON, ALL).events.map((event) => event.text),
+      ["2 cooldowns de métier bientôt disponibles : Étoffe lunaire pour Élodie (1 h 45), Transmutation pour Zoé (1 h 55)."],
+    );
+  });
+
   test("relevés sans fin de recharge (recette jamais vue en recharge) : jamais annoncés", () => {
     const rows = [row(1, "Élodie", "Transmutation", null, "unknown")];
     const notices: CooldownNotices = {};

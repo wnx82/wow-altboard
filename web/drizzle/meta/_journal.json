@@ -211,6 +211,13 @@
       "when": 1796150374801,
       "tag": "0029_read_tokens_cooldown_notices",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796555020572,
+      "tag": "0030_watched_cooldowns",
+      "breakpoints": true
     }
   ]
 }

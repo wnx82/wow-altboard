@@ -39,6 +39,9 @@ describe("tableau des cooldowns de l'accueil", () => {
     const { rows } = await load();
     const elodie = find(rows, "Élodie", "Transmutation")!;
     assert.equal(elodie.spellId, 17187);
+    // Sorts du personnage pour ce cooldown : relevé et recettes connues ; ceux des autres n'y sont pas.
+    assert.deepEqual(elodie.spells, [17187]);
+    assert.deepEqual(find(rows, "Zoé", "Transmutation")!.spells, [11480]);
     assert.equal(elodie.skillLine, 171);
     assert.equal(elodie.costCopper, 630_000);
     assert.equal(elodie.saleCopper, 855_000); // commission de 5 % déduite

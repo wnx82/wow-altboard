@@ -207,7 +207,7 @@ sans rien effacer.
 
 | Table | Contenu |
 |---|---|
-| `app_settings` | Réglages de la page **Paramètres**, sur une seule ligne (`id = 1`), créée à la première écriture. Adresses surveillées par service (vide : rien n'est surveillé ; absente : l'environnement du serveur s'applique) et libellé d'environnement ([SERVER-STATUS](SERVER-STATUS.md)) ; date limite et date de la dernière réinitialisation des personnages ; début de l'historique des prix et commission de l'hôtel des ventes ; webhook des notifications (adresse, jeton, événements, délai d'un PC muet) ; heure et jour de la remise à zéro des listes à cocher (null : 5 h, mercredi) |
+| `app_settings` | Réglages de la page **Paramètres**, sur une seule ligne (`id = 1`), créée à la première écriture. Adresses surveillées par service (vide : rien n'est surveillé ; absente : l'environnement du serveur s'applique) et libellé d'environnement ([SERVER-STATUS](SERVER-STATUS.md)) ; date limite et date de la dernière réinitialisation des personnages ; début de l'historique des prix et commission de l'hôtel des ventes ; webhook des notifications (adresse, jeton, événements, délai d'un PC muet) ; heure et jour de la remise à zéro des listes à cocher (null : 5 h, mercredi) ; cooldowns de métier suivis, par sort, et délai de leur rappel (null : étoffe lunaire et arcanite, une heure) |
 | `notification_state` | Où en sont les notifications, sur une seule ligne (`id = 1`), créée au premier passage : dernier relevé et dernier contrôle de serveur examinés, PC muets déjà signalés (`jsonb`), semaine du dernier rapport hebdomadaire, cooldowns de métier déjà annoncés (`cooldown_notices`, `jsonb`, null tant qu'ils ne sont pas relevés) et jour du dernier résumé des cooldowns ([NOTIFICATIONS](NOTIFICATIONS.md)) |
 
 ### Accès au tableau de bord
@@ -416,6 +416,7 @@ Derrière PgBouncer, les migrations passent en connexion directe. Le suivi est t
 | `0027_naowh_market` | `naowh_houses`, `naowh_imports`, `naowh_prices`, `naowh_price_days`, `naowh_feed_houses`, `naowh_feed_prices` et leurs index (ajouts seuls) |
 | `0028_profession_cooldowns` | `cooldown_imports`, `cooldown_groups`, `cooldown_group_labels`, `cooldown_spells`, `character_cooldowns`, `cooldown_uses` et leurs index (ajouts seuls). Retour arrière : supprimer ces six tables, rien d'autre n'en dépend |
 | `0029_read_tokens_cooldown_notices` | `read_tokens` (jetons de lecture : empreinte, libellé, création, dernier usage, révocation), colonnes `notification_state.cooldown_notices` (jsonb, null : pas encore relevé) et `last_cooldown_digest` (ajouts seuls). Aucune ligne modifiée ni supprimée ; les événements de cooldowns ne sont pas ajoutés à `app_settings.notify_events` (à cocher soi-même). Retour arrière : supprimer la table et les deux colonnes |
+| `0030_watched_cooldowns` | colonnes `app_settings.watched_cooldown_spells` (jsonb, sorts des cooldowns suivis ; null : étoffe lunaire 18560 et transmutation d'arcanite 17187) et `cooldown_notice_minutes` (smallint, rappel avant la fin ; null : 60), contrainte `app_settings_cooldown_notice_check` (5 à 1 440 minutes). Ajouts seuls, aucune ligne modifiée. Retour arrière : supprimer la contrainte et les deux colonnes |
 
 ## Checkpoint B
 
