@@ -4,6 +4,24 @@ Deux versions, chacune en SemVer : le **site** (`web/package.json`) et l'**agent
 (`agent/Directory.Build.props`, étiquette `agent-vX.Y.Z` pour une release). Le pied de page du
 tableau de bord affiche les deux. Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## Site 0.44.0 — 2026-12-06
+
+Page Commissions : les quêtes de réputation de l'Administration commerciale d'Azeroth, et ce
+qu'elles coûtent à l'hôtel des ventes. Sans migration.
+
+### Ajouté
+
+- Page **Économie → Commissions** (`/writs`) : les 150 commissions d'artisan de WoW Forever, avec
+  l'objet à livrer, le PNJ et la zone de remise (coordonnées), le prix de la commission et de
+  l'objet à l'hôtel des ventes, le coût de fabrication au prix des composants, la bourse moyenne,
+  ce que rapporte la remise et le coût de 100 points de réputation. Filtres par rang, métier, zone
+  et « je sais fabriquer » ; les objets que vos personnages savent fabriquer sont marqués.
+- Les dix moins chères (plan du jour), la réputation de vos personnages auprès de la faction avec
+  une estimation en jours et en or jusqu'au palier suivant et à Exalté, et les caisses détournées
+  avec le coût de la faveur marchande et des faux reçus de livraison.
+- `tools/make-writs-data.mjs` : génère les données des commissions (addon Craftman's Helper,
+  GPL-3.0 ; noms français de Wowhead).
+
 ## Site 0.43.0 — 2026-12-06
 
 Comptes regroupés avec leurs personnages, et cooldowns suivis (étoffe lunaire, barre d'arcanite)

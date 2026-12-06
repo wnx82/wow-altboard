@@ -106,6 +106,34 @@ Confiance d'un craft : la plus faible de celles du produit et des composants. Ch
 porte ses raisons (`REASON_LABELS`). Le profit passé d'une recette est recalculé jour par jour au
 plus bas du jour, seulement les jours où le produit et chaque composant ont été relevés.
 
+## Commissions d'artisan (`web/src/lib/writs/`)
+
+Page **Commissions** (`/writs`) : les 150 commissions d'artisan (Craftsman's Writs) de WoW Forever,
+quêtes journalières de réputation auprès de l'Administration commerciale d'Azeroth (Alliance) ou
+des Transports logistiques de Durotar (Horde).
+
+- **Données** (`data.ts`) : générées par `tools/make-writs-data.mjs` à partir de l'addon
+  Craftman's Helper (GPL-3.0, commit fixé ; lui-même tiré de Wowhead et QuestieDB) : objet demandé
+  et quantité, rang, métiers, PNJ ou objet de remise (zone, coordonnées), caisses détournées. Noms
+  français, qualité et icône par les bulles de Wowhead (`dataEnv` 16, `locale` 2). Relancer le
+  script après une mise à jour de l'addon et relire le diff.
+- **Prix d'une unité** : marchand s'il est moins cher, sinon valeur de marché, sinon dernier prix
+  vu. Une commission ou un objet déjà en sac compte à son prix (coût d'opportunité).
+- **Objet demandé** : le moins cher de l'achat et de la fabrication (recette connue d'un
+  personnage, composants au prix de marché, comme la page Craft). Les recettes connues marquent la
+  ligne « Vous savez le fabriquer ».
+- **Rapporte** = bourse de pièces moyenne du rang (34 pa 90, 75 pa 07, 1 po 51 pa 79 ; Wowhead) −
+  commission − objet. **Coût / 100 rép.** = −rapporte ÷ réputation du rang (75, 125, 200) × 100.
+- **Plan du jour** : les 10 moins chères, une fois chacune ; il sert aussi à estimer les jours et
+  l'or jusqu'au palier suivant et à Exalté pour chaque personnage (réputation de la faction 2586,
+  ou du nom de la faction de la Horde).
+- **Caisses et faux reçus** : faveur d'une caisse remplie (5, 10, 15, 20 par niveau, double pour
+  les matériaux fabriqués), argent rendu, coût par faveur au remplissage le moins cher ; un faux
+  reçu (15 faveurs, dès Amical) sur une caisse vide donne 50 réputation, sans limite par jour.
+
+Limites : bonus de réputation (talent d'héritage Diplomate, +2 % par rang) non comptés ; la bourse
+varie autour de sa moyenne ; dix commissions n'ont pas encore de lieu de remise connu.
+
 ## Farm (`farm.ts`, `sessions.ts`)
 
 - **V1, signal de marché** (composants des recettes connues, hors marchand) : score sur 100 =

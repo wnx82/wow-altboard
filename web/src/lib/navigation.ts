@@ -1,4 +1,4 @@
-// Navigation principale : vingt-six pages en trois groupes, pour que l'en-tête tienne sur une ligne
+// Navigation principale : vingt-sept pages en trois groupes, pour que l'en-tête tienne sur une ligne
 // à toutes les largeurs. Chaque groupe s'ouvre en liste déroulante ; sur téléphone, un seul bouton
 // ouvre les trois groupes à la fois.
 
@@ -33,6 +33,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/resale", label: "Revente" },
       { href: "/crafting", label: "Craft" },
       { href: "/production", label: "Production" },
+      { href: "/writs", label: "Commissions" },
       { href: "/farming", label: "Farm" },
       { href: "/finances", label: "Finances" },
       { href: "/wealth", label: "Patrimoine" },

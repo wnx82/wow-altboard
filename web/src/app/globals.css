@@ -826,6 +826,10 @@ body {
   :is(.cooldown-row, .watched-row)[data-state="info"] { --cooldown-tone: var(--alliance); }
   :is(.cooldown-row, .watched-row)[data-state="danger"] { --cooldown-tone: var(--danger); }
   :is(.cooldown-row, .watched-row)[data-state="muted"] { --cooldown-tone: var(--faint); }
+  /* Commissions : un objet que vos personnages savent fabriquer, et le moyen retenu pour l'obtenir. */
+  .writ-row[data-craftable] > th,
+  .writ-plan-step[data-craftable] { box-shadow: inset 3px 0 0 var(--ok); }
+  .writ-row td[data-chosen] { background: rgb(95 211 154 / 0.06); }
 
   /* Référence complète d'un compte (« 123456789#1 ») : badge doré, chiffres à chasse fixe. */
   .account-ref {
