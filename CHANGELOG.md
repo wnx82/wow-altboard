@@ -16,6 +16,13 @@ qu'elles coûtent à l'hôtel des ventes. Sans migration.
   l'objet à l'hôtel des ventes, le coût de fabrication au prix des composants, la bourse moyenne,
   ce que rapporte la remise et le coût de 100 points de réputation. Filtres par rang, métier, zone
   et « je sais fabriquer » ; les objets que vos personnages savent fabriquer sont marqués.
+- Prix de la page tirés de **NaowhForever** : « The Market », médiane du dernier jour relevé dans
+  la maison (celle du dernier scan rapide si elle est plus récente), le plus bas prix à côté ;
+  Auctionator pour un objet absent du relevé. Maison la plus récemment scannée par défaut, les
+  autres au choix. Premier usage des prix NaowhForever par le site (`lib/economy/naowh.ts`).
+- Commissions **regroupées par zone de remise** (en-tête par zone : nombre, réputation, clients, ce
+  que la zone rapporte), dans l'ordre du tri ; « Une seule liste » au choix. Une couleur par zone,
+  la même dans le tableau (liseré, pastille du lieu) et dans le plan du jour.
 - Les dix moins chères (plan du jour), la réputation de vos personnages auprès de la faction avec
   une estimation en jours et en or jusqu'au palier suivant et à Exalté, et les caisses détournées
   avec le coût de la faveur marchande et des faux reçus de livraison.

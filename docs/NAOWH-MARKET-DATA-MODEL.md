@@ -148,6 +148,9 @@ fichier.
   coûte environ 0,2 s ; le tout premier import du PC de référence (3 maisons, 140 000 jours, 57 000
   prix du flux) environ 11 s.
 
-Ces prix ne sont pas encore lus par le moteur de l'économie ni affichés : c'est le lot suivant.
+Le moteur de l'économie ne lit pas encore ces prix. Seule la page Commissions (site 0.44.0) les
+utilise, par `web/src/lib/economy/naowh.ts` : maisons d'une version du jeu, dernier prix et dernier
+jour de l'historique de chaque objet d'une maison (voir [ECONOMY-ENGINE](ECONOMY-ENGINE.md)). Le flux
+n'est pas lu.
 
 Voir [DATABASE](DATABASE.md).

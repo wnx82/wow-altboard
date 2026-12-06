@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { TIER_POUCH } from "./analysis";
+import { TIER_POUCH, writRow } from "./analysis";
 import { CRATES, ITEM_NAMES, TURN_INS, WRITS, ZONE_NAMES } from "./data";
-import { readWritFilter } from "./view";
+import { groupWritRows, readWritFilter, writFilterActive, ZONE_TONE_COUNT, zoneLabel, zoneTone } from "./view";
 
 // Cohérence du fichier généré par tools/make-writs-data.mjs.
 
@@ -54,5 +54,40 @@ describe("données des commissions", () => {
     assert.equal(filter.sort, "cost");
     assert.equal(filter.text.raw, "Tisse");
     assert.equal(readWritFilter({ zone: "0" }).zone, null);
+    assert.equal(filter.group, "zone");
+    assert.equal(filter.house, null);
+    assert.equal(readWritFilter({ group: "none" }).group, "none");
+    assert.equal(readWritFilter({ group: "constructor" }).group, "zone");
+    assert.equal(readWritFilter({ house: "12" }).house, 12);
+    assert.equal(readWritFilter({ house: "-3" }).house, null);
+    // La maison n'est pas un filtre du tableau ; la liste sans regroupement, si.
+    assert.equal(writFilterActive(readWritFilter({ house: "12" })), false);
+    assert.equal(writFilterActive(readWritFilter({ group: "none" })), true);
+  });
+
+  test("regroupement par zone : ordre du tri gardé, lieux inconnus à la fin", () => {
+    const rows = WRITS.map((writ) => writRow(writ, TURN_INS, { priceOf: () => null, craftOf: () => null, ownedOf: () => 0 }));
+    const groups = groupWritRows(rows);
+    assert.equal(groups.length, new Set(rows.map((row) => row.turnIn?.zone ?? null)).size);
+    assert.equal(groups.reduce((total, group) => total + group.rows.length, 0), 150);
+    assert.equal(groups.at(-1)!.zone, null);
+    assert.equal(groups.at(-1)!.rows.length, WRITS.filter((writ) => writ.turnIn === null).length);
+    // Première zone : celle de la première ligne ; dans chaque zone, les lignes dans l'ordre reçu.
+    assert.equal(groups[0].zone, rows.find((row) => row.turnIn)!.turnIn!.zone);
+    for (const group of groups) {
+      const order = group.rows.map((row) => rows.indexOf(row));
+      assert.deepEqual(order, [...order].sort((a, b) => a - b));
+    }
+  });
+
+  test("couleur de zone : une teinte connue par zone, différente de la zone voisine par ordre alphabétique", () => {
+    const zones = [...new Set(WRITS.flatMap((writ) => (writ.turnIn ? [TURN_INS[writ.turnIn].zone] : [])))].sort((a, b) =>
+      zoneLabel(a).localeCompare(zoneLabel(b), "fr"),
+    );
+    const tones = zones.map((zone) => zoneTone(zone));
+    assert.ok(tones.every((tone) => tone !== null && tone >= 0 && tone < ZONE_TONE_COUNT));
+    for (let index = 1; index < tones.length; index++) assert.notEqual(tones[index], tones[index - 1]);
+    assert.equal(zoneTone(null), null);
+    assert.equal(zoneTone(-1), null);
   });
 });

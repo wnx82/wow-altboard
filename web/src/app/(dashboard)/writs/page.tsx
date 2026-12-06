@@ -7,8 +7,9 @@ import { Meter, Money, PageHeader, SectionTitle, StatTile } from "@/components/u
 import { getDatabase } from "@/db/client";
 import { requireSession } from "@/lib/auth/session";
 import { itemLabel } from "@/lib/economy/load";
+import { naowhHouseLabel, type NaowhHouse } from "@/lib/economy/naowh";
 import { formatPercent } from "@/lib/economy/view";
-import { classKey, formatInteger } from "@/lib/wow/format";
+import { classKey, formatDateTime, formatInteger } from "@/lib/wow/format";
 import {
   CRATE_LEVEL_LABELS,
   dailyPlan,
@@ -24,9 +25,8 @@ import {
   type CrateRow,
   type DailyPlan,
 } from "@/lib/writs/analysis";
-import { ZONE_NAMES } from "@/lib/writs/data";
 import { loadWritsPage, type WritStanding } from "@/lib/writs/load";
-import { filterWritRows, readWritFilter, sortWritRows, writFilterActive, WRIT_SORTS } from "@/lib/writs/view";
+import { filterWritRows, readWritFilter, sortWritRows, writFilterActive, WRIT_GROUPS, WRIT_SORTS, zoneLabel, zoneTone } from "@/lib/writs/view";
 import { CostPer100, Crafters, TierBadge, TurnInPlace, WritTable } from "./writ-table";
 
 export const metadata: Metadata = { title: "Commissions" };
@@ -38,28 +38,27 @@ const coordinate = new Intl.NumberFormat("fr-FR", { minimumFractionDigits: 1, ma
 export default async function WritsPage({ searchParams }: PageProps<"/writs">) {
   await requireSession();
   const filter = readWritFilter(await searchParams);
-  const { economy, rows, crates, standings, names } = await loadWritsPage(getDatabase(), new Date());
+  const { economy, houses, house, rows, crates, standings, names } = await loadWritsPage(getDatabase(), new Date(), { houseId: filter.house });
   const nameOf = (itemId: number) => itemLabel(names, String(itemId));
-  const zoneName = (zone: number) => ZONE_NAMES[zone] ?? `Zone ${zone}`;
 
-  const shown = sortWritRows(filterWritRows(rows, filter, nameOf), filter.sort, zoneName);
+  const shown = sortWritRows(filterWritRows(rows, filter, nameOf), filter.sort, zoneLabel);
   const plan = dailyPlan(rows, PLAN_SIZE);
   const receipt = receiptRoute(crates);
   const priced = rows.filter((row) => row.costPer100 !== null);
   const craftable = rows.filter((row) => row.craft !== null);
   const free = priced.filter((row) => row.costPer100! <= 0);
   const cheapest = plan.steps[0]?.row ?? null;
-  const zones = [...new Set(rows.flatMap((row) => (row.turnIn ? [row.turnIn.zone] : [])))].sort((a, b) => zoneName(a).localeCompare(zoneName(b), "fr"));
+  const zones = [...new Set(rows.flatMap((row) => (row.turnIn ? [row.turnIn.zone] : [])))].sort((a, b) => zoneLabel(a).localeCompare(zoneLabel(b), "fr"));
 
   return (
     <>
       <PageHeader art="road" section="economy" title="Commissions d'artisan">
         Les quêtes de réputation de l&apos;Administration commerciale d&apos;Azeroth (Alliance) et des Transports logistiques de Durotar
         (Horde) sur WoW Forever : une commission lance une quête journalière, à rendre une fois par jour et par personnage chez le client
-        indiqué, avec l&apos;objet demandé. Le coût compte la commission et l&apos;objet aux prix du dernier hôtel des ventes relevé (ou les
+        indiqué, avec l&apos;objet demandé. Le coût compte la commission et l&apos;objet au prix « The Market » de NaowhForever (ou les
         composants, si un personnage sait le fabriquer), moins la bourse de pièces moyenne reçue à la remise.
       </PageHeader>
-      {economy && <MarketSource lastImport={economy.lastImport} lastDay={economy.market.lastDay} />}
+      <PriceSource houses={houses} house={house} economy={economy} />
 
       <section aria-label="Chiffres clés" className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTile
@@ -98,7 +97,7 @@ export default async function WritsPage({ searchParams }: PageProps<"/writs">) {
         ) : (
           <ol className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {plan.steps.map(({ row, reputation, net }, index) => (
-              <li key={row.writ.id} className="panel writ-plan-step p-4" data-craftable={row.craft ? "" : undefined}>
+              <li key={row.writ.id} className="panel writ-plan-step p-4" data-craftable={row.craft ? "" : undefined} data-zone-tone={zoneTone(row.turnIn?.zone) ?? undefined}>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <span className="flex min-w-0 items-baseline gap-2">
                     <span className="tabular-nums text-faint">{index + 1}.</span>
@@ -142,6 +141,7 @@ export default async function WritsPage({ searchParams }: PageProps<"/writs">) {
           <span id="writ-list-title">Toutes les commissions</span>
         </SectionTitle>
         <FilterForm action="/writs" active={writFilterActive(filter)}>
+          {house && filter.house !== null && <input type="hidden" name="house" value={house.id} />}
           <TextFilterInput name="q" label="Objet" value={filter.text.raw} placeholder="Tisse-ombre, potion…" />
           <SelectFilter name="tier" label="Rang" value={filter.tier ?? ""} all="Tous les rangs" options={TIER_ORDER.map((tier) => ({ value: tier, label: TIER_LABELS[tier] }))} />
           <SelectFilter
@@ -151,9 +151,10 @@ export default async function WritsPage({ searchParams }: PageProps<"/writs">) {
             all="Tous les métiers"
             options={Object.entries(PROFESSION_LABELS).map(([value, label]) => ({ value, label }))}
           />
-          <SelectFilter name="zone" label="Zone de remise" value={filter.zone === null ? "" : String(filter.zone)} all="Toutes les zones" options={zones.map((zone) => ({ value: String(zone), label: zoneName(zone) }))} />
+          <SelectFilter name="zone" label="Zone de remise" value={filter.zone === null ? "" : String(filter.zone)} all="Toutes les zones" options={zones.map((zone) => ({ value: String(zone), label: zoneLabel(zone) }))} />
           <SelectFilter name="craft" label="Fabrication" value={filter.craftable ? "1" : ""} all="Toutes" options={[{ value: "1", label: "Je sais fabriquer" }]} />
           <SelectFilter name="sort" label="Tri" value={filter.sort === "cost" ? "" : filter.sort} all={WRIT_SORTS.cost} options={Object.entries(WRIT_SORTS).filter(([value]) => value !== "cost").map(([value, label]) => ({ value, label }))} />
+          <SelectFilter name="group" label="Affichage" value={filter.group === "zone" ? "" : filter.group} all={WRIT_GROUPS.zone} options={[{ value: "none", label: WRIT_GROUPS.none }]} />
         </FilterForm>
         <div className="mt-4">
           {shown.length === 0 ? (
@@ -164,7 +165,7 @@ export default async function WritsPage({ searchParams }: PageProps<"/writs">) {
               </Link>
             </p>
           ) : (
-            <WritTable rows={shown} names={names} caption="Commissions d'artisan" />
+            <WritTable rows={shown} names={names} caption="Commissions d'artisan" grouped={filter.group === "zone"} />
           )}
         </div>
       </section>
@@ -190,13 +191,49 @@ export default async function WritsPage({ searchParams }: PageProps<"/writs">) {
             {" "}(Wowhead, 19 novembre 2026) ; son contenu varie d&apos;une bourse à l&apos;autre.
           </li>
           <li>
-            Prix : valeur de marché (médiane des plus bas du jour) quand l&apos;historique suffit, sinon dernier prix vu ; commission de l&apos;hôtel
-            des ventes non comptée à l&apos;achat. Une commission ou un objet déjà en sac est compté à son prix : vendu, il rapporterait autant.
+            Prix : « The Market » de NaowhForever, médiane pondérée par la quantité du dernier jour relevé dans la maison choisie (celle du
+            dernier scan rapide si elle est plus récente), ou son plus bas prix sans médiane ; le marchand quand il vend moins cher. Un objet
+            que NaowhForever n&apos;a pas relevé prend le prix d&apos;Auctionator (valeur de marché, sinon dernier prix vu). Le prix d&apos;une
+            commission varie beaucoup d&apos;un jour à l&apos;autre : regardez le jour indiqué sous chaque prix. Commission de l&apos;hôtel des
+            ventes non comptée à l&apos;achat. Une commission ou un objet déjà en sac est compté à son prix : vendu, il rapporterait autant.
           </li>
           <li>Une commission acceptée expire quelques heures plus tard (9 h relevées par Method) : ne l&apos;acceptez qu&apos;avec l&apos;objet en main.</li>
         </ul>
       </section>
     </>
+  );
+}
+
+/** D'où viennent les prix : la maison NaowhForever utilisée, et les autres maisons relevées à choisir. */
+function PriceSource({ houses, house, economy }: { houses: readonly NaowhHouse[]; house: NaowhHouse | null; economy: Awaited<ReturnType<typeof loadWritsPage>>["economy"] }) {
+  if (!house) {
+    return (
+      <p className="mt-2 text-sm text-muted">
+        Aucun prix NaowhForever reçu : prix d&apos;Auctionator.{" "}
+        {economy && <MarketSource lastImport={economy.lastImport} lastDay={economy.market.lastDay} />}
+      </p>
+    );
+  }
+  return (
+    <div className="mt-2 text-sm text-muted">
+      <p>
+        Prix « The Market » de NaowhForever (médiane du dernier jour relevé), maison <span className="font-semibold text-text">{naowhHouseLabel(house)}</span>
+        {house.scannedAt && <>, dernier scan le {formatDateTime(house.scannedAt)}</>}. Objet absent de ce relevé : prix d&apos;Auctionator.
+      </p>
+      {houses.length > 1 && (
+        <nav aria-label="Maison des prix" className="mt-1.5 flex flex-wrap items-center gap-2">
+          <span className="eyebrow">Autre maison</span>
+          {houses
+            .filter((other) => other.id !== house.id)
+            .map((other) => (
+              <Link key={other.id} href={`/writs?house=${other.id}`} prefetch={false} scroll={false} className="badge hover:text-gold">
+                {naowhHouseLabel(other)}
+                {other.scannedAt && <span className="text-faint"> · {formatDateTime(other.scannedAt)}</span>}
+              </Link>
+            ))}
+        </nav>
+      )}
+    </div>
   );
 }
 

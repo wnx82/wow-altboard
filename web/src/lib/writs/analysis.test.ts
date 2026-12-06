@@ -5,10 +5,13 @@ import {
   crateRow,
   dailyPlan,
   goalEstimate,
+  naowhUnitPrice,
   receiptRoute,
+  repriceCraft,
   standingOf,
   writRow,
   type CraftOption,
+  type NaowhQuote,
   type UnitPrice,
   type WritLookups,
 } from "./analysis";
@@ -129,5 +132,78 @@ describe("commissions d'artisan", () => {
     assert.equal(route?.cost, 15 * 450 + 1_000 - 100);
     assert.equal(route?.costPer100, Math.round(((15 * 450 + 1_000 - 100) / 50) * 100));
     assert.equal(receiptRoute([crateRow(gathered, () => null)]), null);
+  });
+});
+
+describe("prix NaowhForever", () => {
+  const scan = new Date("2026-12-06T09:30:00Z");
+  const seen = new Date("2026-12-06T18:10:00Z");
+  const fallback = price(9_000);
+
+  const quote = (fields: Partial<NaowhQuote>): NaowhQuote => ({ low: null, median: null, listed: null, pricedAt: null, medianAt: null, market: null, ...fields });
+
+  test("« The Market » : médiane du dernier jour de l'historique, le plus bas prix du même jour à côté", () => {
+    const market = { day: "2026-12-06", median: 18_173.4, listed: 11 };
+    assert.deepEqual(naowhUnitPrice(quote({ low: 18_171, median: 8_100, listed: 24, pricedAt: seen, medianAt: new Date("2026-12-01T14:20:00Z"), market }), undefined, fallback), {
+      copper: 18_173,
+      basis: "naowh",
+      day: "2026-12-06",
+      available: 11,
+      low: 18_171,
+    });
+    // Un plus bas prix plus ancien que la médiane n'est pas montré.
+    assert.equal(naowhUnitPrice(quote({ low: 500, pricedAt: new Date("2026-12-01T08:00:00Z"), market }), undefined, fallback)?.low, null);
+  });
+
+  test("médiane du scan quand elle est plus récente que l'historique ; sinon le plus bas ; sinon Auctionator", () => {
+    const old = { day: "2026-12-04", median: 9_000, listed: 3 };
+    assert.deepEqual(naowhUnitPrice(quote({ low: 15_000, median: 17_500, listed: 6, pricedAt: seen, medianAt: scan, market: old }), undefined, fallback), {
+      copper: 17_500,
+      basis: "naowh",
+      day: "2026-12-06",
+      available: 6,
+      low: 15_000,
+    });
+    assert.deepEqual(naowhUnitPrice(quote({ low: 700, listed: 2, pricedAt: seen }), undefined, fallback), {
+      copper: 700,
+      basis: "naowh plus bas",
+      day: "2026-12-06",
+      available: 2,
+    });
+    assert.equal(naowhUnitPrice(undefined, undefined, fallback), fallback);
+    assert.equal(naowhUnitPrice(quote({}), undefined, null), null);
+  });
+
+  test("le marchand l'emporte quand il vend moins cher", () => {
+    const market = { day: "2026-12-06", median: 1_000, listed: 3 };
+    assert.equal(naowhUnitPrice(quote({ market }), 500, fallback)?.basis, "marchand");
+    assert.equal(naowhUnitPrice(quote({ market }), 1_500, fallback)?.basis, "naowh");
+  });
+
+  test("fabrication recalculée : composants de l'hôtel des ventes au nouveau prix, marchand inchangé, prix manquant gardé", () => {
+    const option: CraftOption = {
+      spellId: 1,
+      crafters: [{ id: 7, name: "Zoé", class: "MAGE" }],
+      unitCost: 999,
+      reagents: [
+        { itemKey: "10", quantity: 4, unit: 100, source: "hôtel des ventes" },
+        { itemKey: "11", quantity: 1, unit: 50, source: "marchand" },
+        { itemKey: "12", quantity: 2, unit: 30, source: "hôtel des ventes" },
+        { itemKey: "13", quantity: 1, unit: null, source: "inconnu" },
+      ],
+    };
+    const repriced = repriceCraft(option, 2, (itemKey) => ({ "10": 250, "11": 1, "13": 400 })[itemKey] ?? null);
+    assert.deepEqual(
+      repriced.reagents.map((reagent) => [reagent.itemKey, reagent.unit, reagent.source]),
+      [
+        ["10", 250, "hôtel des ventes"],
+        ["11", 50, "marchand"],
+        ["12", 30, "hôtel des ventes"],
+        ["13", 400, "hôtel des ventes"],
+      ],
+    );
+    assert.equal(repriced.unitCost, (4 * 250 + 50 + 2 * 30 + 400) / 2);
+    // Un composant toujours sans prix : le coût reste celui de départ.
+    assert.equal(repriceCraft(option, 1, () => null).unitCost, 999);
   });
 });

@@ -117,11 +117,21 @@ des Transports logistiques de Durotar (Horde).
   et quantité, rang, métiers, PNJ ou objet de remise (zone, coordonnées), caisses détournées. Noms
   français, qualité et icône par les bulles de Wowhead (`dataEnv` 16, `locale` 2). Relancer le
   script après une mise à jour de l'addon et relire le diff.
-- **Prix d'une unité** : marchand s'il est moins cher, sinon valeur de marché, sinon dernier prix
-  vu. Une commission ou un objet déjà en sac compte à son prix (coût d'opportunité).
+- **Prix d'une unité** (`naowhUnitPrice`) : marchand s'il est moins cher ; sinon « The Market »
+  de NaowhForever dans la maison choisie (`?house=`, par défaut la plus récemment scannée) : médiane
+  du dernier jour de l'historique (`naowh_price_days`), ou médiane du dernier scan rapide
+  (`naowh_prices`) si elle est plus récente ; sinon le plus bas prix relevé ; sinon Auctionator
+  (valeur de marché, sinon dernier prix vu). Le prix d'une commission varie beaucoup d'un jour à
+  l'autre, et la médiane d'un scan peut passer sous le plus bas prix revu ensuite (annonces bon
+  marché vite achetées) : le jour du relevé s'affiche sous chaque prix. Une commission ou un objet
+  déjà en sac compte à son prix (coût d'opportunité).
 - **Objet demandé** : le moins cher de l'achat et de la fabrication (recette connue d'un
-  personnage, composants au prix de marché, comme la page Craft). Les recettes connues marquent la
-  ligne « Vous savez le fabriquer ».
+  personnage). Les composants achetés à l'hôtel des ventes reprennent le prix NaowhForever
+  (`repriceCraft`) ; ceux du marchand gardent son prix. Les recettes connues marquent la ligne
+  « Vous savez le fabriquer ».
+- **Zones** : tableau regroupé par zone de remise (`groupWritRows`, ordre du tri, lieux inconnus à
+  la fin). Couleur d'une zone (`zoneTone`) : douze teintes données dans l'ordre alphabétique des
+  zones, stables d'une vue à l'autre ; le nom de la zone est toujours écrit à côté.
 - **Rapporte** = bourse de pièces moyenne du rang (34 pa 90, 75 pa 07, 1 po 51 pa 79 ; Wowhead) −
   commission − objet. **Coût / 100 rép.** = −rapporte ÷ réputation du rang (75, 125, 200) × 100.
 - **Plan du jour** : les 10 moins chères, une fois chacune ; il sert aussi à estimer les jours et

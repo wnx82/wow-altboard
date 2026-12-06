@@ -1,12 +1,32 @@
 import { param, textMatches, textParam, type SearchParams, type TextFilter } from "@/lib/dashboard/roster-filter";
 import { compareByCost, PROFESSION_LABELS, TIER_ORDER, type WritRow } from "./analysis";
-import { ZONE_NAMES } from "./data";
+import { TURN_INS, WRITS, ZONE_NAMES } from "./data";
 import type { WritProfession, WritTier } from "./types";
 
 // Filtres et tri du tableau des commissions, lus dans l'adresse. Pur, sans base.
 
 export const WRIT_SORTS = { cost: "Coût par 100 réputation", net: "Ce que ça rapporte", tier: "Rang", zone: "Zone de remise" } as const;
 export type WritSort = keyof typeof WRIT_SORTS;
+
+/** Regroupement du tableau : par zone de remise (par défaut) ou une seule liste. */
+export const WRIT_GROUPS = { zone: "Par zone de remise", none: "Une seule liste" } as const;
+export type WritGrouping = keyof typeof WRIT_GROUPS;
+
+export const zoneLabel = (zone: number) => ZONE_NAMES[zone] ?? `Zone ${zone}`;
+
+/**
+ * Couleur de chaque zone de remise, la même partout sur la page (tableau, plan du jour) : douze teintes
+ * données dans l'ordre alphabétique des zones. Deux zones éloignées dans cet ordre peuvent partager une
+ * teinte : le nom de la zone reste toujours écrit à côté.
+ */
+export const ZONE_TONE_COUNT = 12;
+const TONE_ZONES = [...new Set(WRITS.flatMap((writ) => (writ.turnIn && TURN_INS[writ.turnIn] ? [TURN_INS[writ.turnIn].zone] : [])))].sort((a, b) =>
+  zoneLabel(a).localeCompare(zoneLabel(b), "fr"),
+);
+export function zoneTone(zone: number | null | undefined): number | null {
+  const index = zone == null ? -1 : TONE_ZONES.indexOf(zone);
+  return index < 0 ? null : index % ZONE_TONE_COUNT;
+}
 
 export type WritFilter = {
   tier: WritTier | null;
@@ -17,6 +37,9 @@ export type WritFilter = {
   /** Commission ou objet demandé, par son nom. */
   text: TextFilter;
   sort: WritSort;
+  group: WritGrouping;
+  /** Maison NaowhForever choisie ; null pour la plus récemment scannée. */
+  house: number | null;
 };
 
 export function readWritFilter(params: SearchParams): WritFilter {
@@ -24,6 +47,7 @@ export function readWritFilter(params: SearchParams): WritFilter {
   const profession = param(params, "prof");
   const zone = Number(param(params, "zone"));
   const sort = param(params, "sort");
+  const house = Number(param(params, "house"));
   return {
     tier: (TIER_ORDER as readonly string[]).includes(tier) ? (tier as WritTier) : null,
     profession: Object.hasOwn(PROFESSION_LABELS, profession) ? (profession as WritProfession) : null,
@@ -31,11 +55,19 @@ export function readWritFilter(params: SearchParams): WritFilter {
     zone: Number.isInteger(zone) && Object.hasOwn(ZONE_NAMES, zone) ? zone : null,
     text: textParam(params, "q"),
     sort: Object.hasOwn(WRIT_SORTS, sort) ? (sort as WritSort) : "cost",
+    group: param(params, "group") === "none" ? "none" : "zone",
+    house: Number.isSafeInteger(house) && house > 0 ? house : null,
   };
 }
 
 export const writFilterActive = (filter: WritFilter) =>
-  filter.tier !== null || filter.profession !== null || filter.craftable || filter.zone !== null || filter.text.needle !== "" || filter.sort !== "cost";
+  filter.tier !== null ||
+  filter.profession !== null ||
+  filter.craftable ||
+  filter.zone !== null ||
+  filter.text.needle !== "" ||
+  filter.sort !== "cost" ||
+  filter.group !== "zone";
 
 export function filterWritRows(rows: readonly WritRow[], filter: WritFilter, nameOf: (itemId: number) => string): WritRow[] {
   return rows.filter(
@@ -57,4 +89,22 @@ export function sortWritRows(rows: readonly WritRow[], sort: WritSort, zoneName:
   if (sort === "tier") return list.sort((a, b) => TIER_ORDER.indexOf(b.writ.tier) - TIER_ORDER.indexOf(a.writ.tier) || compareByCost(a, b));
   const zoneOf = (row: WritRow) => (row.turnIn ? zoneName(row.turnIn.zone) : "￿");
   return list.sort((a, b) => zoneOf(a).localeCompare(zoneOf(b), "fr") || compareByCost(a, b));
+}
+
+export type WritGroup = { zone: number | null; rows: WritRow[] };
+
+/**
+ * Commissions regroupées par zone de remise, dans l'ordre du tri : la zone de la première ligne d'abord, et
+ * chaque zone garde l'ordre de ses lignes. Les commissions sans lieu connu ferment la liste.
+ */
+export function groupWritRows(rows: readonly WritRow[]): WritGroup[] {
+  const groups = new Map<number | null, WritRow[]>();
+  for (const row of rows) {
+    const zone = row.turnIn?.zone ?? null;
+    const group = groups.get(zone);
+    if (group) group.push(row);
+    else groups.set(zone, [row]);
+  }
+  const list = [...groups].map(([zone, members]) => ({ zone, rows: members }));
+  return [...list.filter((group) => group.zone !== null), ...list.filter((group) => group.zone === null)];
 }

@@ -830,6 +830,50 @@ body {
   .writ-row[data-craftable] > th,
   .writ-plan-step[data-craftable] { box-shadow: inset 3px 0 0 var(--ok); }
   .writ-row td[data-chosen] { background: rgb(95 211 154 / 0.06); }
+  /* Commissions : une teinte par zone de remise (voir zoneTone), loin du vert « vous savez le fabriquer ».
+     Liseré de 4 px à gauche de la ligne, puis le vert de la fabrication ; bandeau teinté en tête de zone. */
+  [data-zone-tone="0"] { --zone: #e06c75; }
+  [data-zone-tone="1"] { --zone: #f0a04b; }
+  [data-zone-tone="2"] { --zone: #d8c450; }
+  [data-zone-tone="3"] { --zone: #a3c95a; }
+  [data-zone-tone="4"] { --zone: #45c1d1; }
+  [data-zone-tone="5"] { --zone: #5b9cf0; }
+  [data-zone-tone="6"] { --zone: #8f86f0; }
+  [data-zone-tone="7"] { --zone: #c27ae6; }
+  [data-zone-tone="8"] { --zone: #e98ac8; }
+  [data-zone-tone="9"] { --zone: #c49a6c; }
+  [data-zone-tone="10"] { --zone: #9fb0c8; }
+  [data-zone-tone="11"] { --zone: #f4d6a0; }
+  .zone-dot {
+    display: inline-block;
+    width: 0.6rem;
+    height: 0.6rem;
+    margin-right: 0.35rem;
+    border-radius: 9999px;
+    background: var(--zone, var(--faint));
+    vertical-align: baseline;
+  }
+  .writ-row[data-zone-tone] > th { box-shadow: inset 4px 0 0 var(--zone); }
+  .writ-row[data-zone-tone][data-craftable] > th { box-shadow: inset 4px 0 0 var(--zone), inset 7px 0 0 var(--ok); }
+  .writ-plan-step[data-zone-tone] { box-shadow: inset 0 3px 0 var(--zone); }
+  .writ-plan-step[data-zone-tone][data-craftable] { box-shadow: inset 0 3px 0 var(--zone), inset 3px 0 0 var(--ok); }
+  .data-table tbody tr.writ-zone-head > th {
+    padding-top: 0.8rem;
+    padding-bottom: 0.6rem;
+    background: color-mix(in srgb, var(--zone, var(--faint)) 14%, #111827);
+    box-shadow: inset 4px 0 0 var(--zone, var(--faint));
+    border-bottom: 1px solid color-mix(in srgb, var(--zone, var(--faint)) 35%, transparent);
+  }
+  .data-table tbody tr.writ-zone-head:hover { background: none; }
+  .writ-zone-name { font-size: 0.95rem; font-weight: 600; color: color-mix(in srgb, var(--zone, var(--text)) 70%, white); }
+  /* Téléphone : la première colonne collante garde le liseré de sa zone et le vert de la fabrication. */
+  @media (max-width: 767px) {
+    .data-table tbody > tr.writ-row[data-zone-tone] > th:first-child:not([colspan]) { box-shadow: inset 4px 0 0 var(--zone), inset -1px 0 0 var(--line); }
+    .data-table tbody > tr.writ-row[data-craftable] > th:first-child:not([colspan]) { box-shadow: inset 3px 0 0 var(--ok), inset -1px 0 0 var(--line); }
+    .data-table tbody > tr.writ-row[data-zone-tone][data-craftable] > th:first-child:not([colspan]) {
+      box-shadow: inset 4px 0 0 var(--zone), inset 7px 0 0 var(--ok), inset -1px 0 0 var(--line);
+    }
+  }
 
   /* Référence complète d'un compte (« 123456789#1 ») : badge doré, chiffres à chasse fixe. */
   .account-ref {
