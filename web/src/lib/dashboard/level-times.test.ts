@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildLevelTimes, cumulativePlayedSeconds, fillLevelTimes } from "./level-times";
+import { buildLevelTimes, cumulativePlayedSeconds, fillLevelTimes, maxLevelPlaytime } from "./level-times";
 
 const at = (iso: string) => new Date(iso);
 const row = (level: number, playedSeconds: number | null, wallSeconds: number | null = null) => ({
@@ -135,6 +135,47 @@ test("le cumul se passe du total quand tout est mesuré depuis le niveau 1", () 
   // Ni total ni niveau 1 mesuré : aucun point de départ.
   assert.equal(cumulativePlayedSeconds(fillLevelTimes(buildLevelTimes([row(3, 600)], null, 4), 4), null).size, 0);
   assert.equal(cumulativePlayedSeconds([], 100).size, 0);
+});
+
+test("le niveau maximum n'est jamais un niveau en cours : son temps se lit à part", () => {
+  // Relevé réel du 2026-12-06 : niveau 60 atteint à 1 258 588 s de /played, 1 433 577 s au dernier relevé.
+  const measured = playtime(60, 1_433_577, 1_258_588);
+  const levels = buildLevelTimes([row(58, 7200), row(59, 9000)], measured, 60);
+
+  assert.deepEqual(levels.map((entry) => [entry.level, entry.current]), [
+    [58, false],
+    [59, false],
+  ]);
+  assert.deepEqual(maxLevelPlaytime(measured, 60), { reachedAfterSeconds: 1_258_588, playedSeconds: 174_989 });
+  // Niveau du personnage inconnu : le relevé fait foi.
+  assert.deepEqual(maxLevelPlaytime(measured, null), { reachedAfterSeconds: 1_258_588, playedSeconds: 174_989 });
+  // Ni relevé, ni niveau maximum, ni relevé cohérent avec le personnage : rien.
+  assert.equal(maxLevelPlaytime(null, 60), null);
+  assert.equal(maxLevelPlaytime(playtime(59, 1000, 500), 59), null);
+  assert.equal(maxLevelPlaytime(playtime(60, 1000, 500), 59), null);
+  assert.equal(maxLevelPlaytime(playtime(60, null, 500), 60), null);
+  assert.equal(maxLevelPlaytime(playtime(60, 1000, null), 60), null);
+  // Horloge incohérente : jamais de durée négative.
+  assert.deepEqual(maxLevelPlaytime(playtime(60, 500, 1000), 60), { reachedAfterSeconds: 500, playedSeconds: 0 });
+});
+
+test("au niveau maximum, le tableau s'arrête au niveau qui y mène", () => {
+  const measured = playtime(60, 1_433_577, 1_258_588);
+  const levels = fillLevelTimes(buildLevelTimes([row(58, 7200), row(59, 9000)], measured, 60), 60);
+
+  assert.equal(levels.length, 59);
+  assert.deepEqual(levels.at(-1)!.level, 59);
+  assert.ok(levels.every((entry) => !entry.current));
+  // Aucun niveau relevé : rien à compléter, le temps au niveau maximum suffit.
+  assert.equal(fillLevelTimes(buildLevelTimes([], measured, 60), 60).length, 0);
+
+  // Cumul : le /played au passage au niveau maximum clôt le niveau qui y mène.
+  assert.deepEqual([...cumulativePlayedSeconds(levels, 1_433_577, 1_258_588)], [
+    [59, 1_258_588],
+    [58, 1_249_588],
+  ]);
+  // Sans ce relevé, aucun point de départ en remontant.
+  assert.equal(cumulativePlayedSeconds(levels, 1_433_577).size, 0);
 });
 
 test("un total incohérent ne donne jamais de cumul négatif", () => {

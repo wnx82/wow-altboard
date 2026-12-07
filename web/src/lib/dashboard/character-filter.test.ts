@@ -83,3 +83,13 @@ test("tri : valeurs absentes à la fin dans les deux sens, nom à égalité", ()
   // La liste d'origine n'est pas modifiée.
   assert.deepEqual(list.map((c) => c.id), [1, 2, 3, 4]);
 });
+
+test("tri par progression : le niveau maximum n'en a pas, il passe à la fin", () => {
+  const list = [
+    character(1, "Max", { level: 60, xp: 0, xpMax: 217_400 }),
+    character(2, "Mid", { level: 30, xp: 50, xpMax: 100 }),
+    character(3, "Low", { level: 12, xp: 10, xpMax: 100 }),
+  ];
+  assert.deepEqual(sortCharacters(list, { key: "progress", descending: false }).map((c) => c.name), ["Low", "Mid", "Max"]);
+  assert.deepEqual(sortCharacters(list, { key: "progress", descending: true }).map((c) => c.name), ["Mid", "Low", "Max"]);
+});

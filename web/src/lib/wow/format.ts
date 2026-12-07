@@ -98,6 +98,17 @@ export function progressPercent(current: number | null, max: number | null): num
   return Math.max(0, Math.min(100, Math.round((current / max) * 100)));
 }
 
+/** Niveau maximum de WoW Classic, donc de WoW Forever : aucun niveau ne le suit. */
+export const MAX_LEVEL = 60;
+
+/**
+ * Part du niveau acquise vers le suivant, bornée à 0–100 ; null si elle n'est pas calculable ou au
+ * niveau maximum, qui ne mène à aucun niveau (le jeu y donne pourtant une expérience 0 / 217 400).
+ */
+export function levelProgressPercent(level: number | null, xp: number | null, xpMax: number | null): number | null {
+  return level !== null && level >= MAX_LEVEL ? null : progressPercent(xp, xpMax);
+}
+
 /**
  * Niveau avec la part d'expérience acquise : 26,84 = niveau 26 à 84 %. Sans expérience connue, le
  * niveau seul. La part reste sous 1 : un niveau n'est franchi que par le jeu.

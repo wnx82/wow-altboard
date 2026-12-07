@@ -4,6 +4,27 @@ Deux versions, chacune en SemVer : le **site** (`web/package.json`) et l'**agent
 (`agent/Directory.Build.props`, étiquette `agent-vX.Y.Z` pour une release). Le pied de page du
 tableau de bord affiche les deux. Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## Site 0.45.1 — 2026-12-07
+
+Niveau maximum (60) : plus de progression vers un niveau 61 qui n'existe pas. Aucune migration.
+
+### Corrigé
+
+- Accueil : le podium n'affiche plus « Vers le niveau 61 · 0 % » pour un personnage de niveau 60,
+  mais « Niveau maximum » ; les cartes et la liste n'y montrent plus de barre ni de pourcentage
+  d'expérience. Le jeu donne au niveau 60 une expérience 0 / 217 400 qui n'est pas une
+  progression. Le tri « Progression du niveau » range ces personnages avec ceux sans expérience
+  connue, à la fin.
+- Fiche du personnage : la tuile Niveau dit « Niveau maximum » au lieu de la barre d'expérience ;
+  la courbe de la section Progression et la page **Niveaux** n'ajoutent plus « · 0 % » au niveau
+  60.
+- **Temps par niveau** : le niveau 60 n'est plus un niveau « en cours » (ni colonne claire dans le
+  graphique, ni ligne « 60 (en cours) » dans le tableau, qui s'arrête à « 59 → 60 »). Le temps de
+  jeu passé au niveau 60 reste signalé à part, avec le `/played` au moment du passage au 60
+  (« Niveau 60 atteint en ») ; ce dernier sert aussi de point de départ au temps cumulé. La tuile
+  Temps de jeu indique « dont … au niveau 60 ». Ces temps viennent du jeu (temps du niveau en
+  cours), donc sont connus même si Allemano Ledger a été installé après le passage au 60.
+
 ## Site 0.45.0 — 2026-12-06
 
 Commissions : plan du jour pour une réputation voulue, suivi des remises du jour et liste

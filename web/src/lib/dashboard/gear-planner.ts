@@ -1,3 +1,4 @@
+import { MAX_LEVEL } from "@/lib/wow/format";
 import { ARMOR, boundToHolder, canUse, CLASSIC_CLASSES, type GearSpec, type ItemSpec, PROFICIENCY_LEVEL, WEAPON } from "@/lib/wow/gear";
 import type { InventoryCharacter, InventoryData } from "./inventory";
 import { CLASS_SLUGS, fold, type Holding, holdingPlace, type InventoryPlace, PLACES, readWearer } from "./inventory-view";
@@ -6,8 +7,8 @@ import { CLASS_SLUGS, fold, type Holding, holdingPlace, type InventoryPlace, PLA
 // personnages ont en réserve, emplacement par emplacement, comme la fiche de personnage du jeu.
 // Fonctions pures, appelées par le composant client à chaque changement.
 
-/** Plus haut niveau de WoW Classic. */
-export const MAX_LEVEL = 60;
+/** Plus haut niveau de WoW Classic, repris pour le composant de la page. */
+export { MAX_LEVEL };
 
 /** Objet porté par un personnage (emplacement d'équipement du jeu, 1 à 19), tel que l'addon le relève. */
 export type EquippedItem = {

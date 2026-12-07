@@ -26,7 +26,8 @@ export function LevelTimeChart({ levels }: { levels: LevelTime[] }) {
   return (
     <ColumnChart
       title="Temps de jeu par niveau"
-      note="Temps /played passé sur chaque niveau. Colonne claire : niveau en cours."
+      // Au niveau maximum, aucune colonne n'est en cours : la note n'en parle pas.
+      note={`Temps /played passé sur chaque niveau.${levels.some((entry) => entry.current) ? " Colonne claire : niveau en cours." : ""}`}
       series="level"
       scale="duration"
       columns={columns}

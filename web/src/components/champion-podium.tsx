@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { CharacterListItem } from "@/lib/dashboard/queries";
 import { CHAMPION_ART } from "@/lib/wow/art";
-import { classKey, classLabel, formatItemLevel, progressPercent } from "@/lib/wow/format";
+import { classKey, classLabel, formatItemLevel, levelProgressPercent, MAX_LEVEL } from "@/lib/wow/format";
 import { classIconUrl } from "@/lib/wow/icons";
 import { ArtBackdrop } from "./art-backdrop";
 import { ClassAvatar, FactionBadge, GameIcon, Meter, Money, RankMedal, StarIcon } from "./ui";
@@ -36,7 +36,8 @@ export function ChampionPodium({ champions }: { champions: CharacterListItem[] }
 
 function ChampionCard({ character, rank }: { character: CharacterListItem; rank: number }) {
   const icon = classIconUrl(character.class);
-  const percent = progressPercent(character.xp, character.xpMax);
+  // Au niveau maximum, aucun niveau suivant : pas de barre « Vers le niveau 61 ».
+  const percent = levelProgressPercent(character.level, character.xp, character.xpMax);
   return (
     <article className="champion" data-class={classKey(character.class)} data-rank={rank}>
       <ArtBackdrop art={CHAMPION_ART[rank - 1] ?? CHAMPION_ART[0]} className="champion-art" sizes="(min-width: 1024px) 34vw, 100vw" />
@@ -75,6 +76,7 @@ function ChampionCard({ character, rank }: { character: CharacterListItem; rank:
           <span className="eyebrow block">Niveau</span>
           <span className="champion-level">{character.level}</span>
         </p>
+        {character.level !== null && character.level >= MAX_LEVEL && <p className="pb-2.5 text-xs text-muted">Niveau maximum</p>}
         {percent !== null && (
           <div className="min-w-0 flex-1 pb-2.5">
             <div className="mb-1 flex items-baseline justify-between gap-2 text-xs text-muted">

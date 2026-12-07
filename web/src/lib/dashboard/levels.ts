@@ -1,4 +1,4 @@
-import { brusselsDay, fractionalLevel, PLAYER_TIME_ZONE, progressPercent } from "@/lib/wow/format";
+import { brusselsDay, fractionalLevel, levelProgressPercent, PLAYER_TIME_ZONE } from "@/lib/wow/format";
 
 // Évolution des niveaux de tous les personnages sur une période, lue dans leurs relevés. Un niveau
 // gagné porte la date du relevé qui le montre, pas celle où il s'est produit en jeu.
@@ -135,7 +135,7 @@ export function buildLevelProgress(rows: LevelRow[], since: Date | null, now: Da
       observedAt: row.capturedAt,
       value: fractionalLevel(row.level, row.xp, row.xpMax),
       level: row.level,
-      percent: progressPercent(row.xp, row.xpMax),
+      percent: levelProgressPercent(row.level, row.xp, row.xpMax),
       carried,
     });
     const points = [...(before ? [toPoint(before, true)] : []), ...kept.map((row) => toPoint(row, false))];

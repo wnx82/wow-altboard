@@ -1,10 +1,10 @@
 import { LevelTimeChart, SessionXpChart } from "@/components/ledger-charts";
 import { ScrollRegion } from "@/components/scroll-region";
-import { Money, SectionTitle } from "@/components/ui";
-import { buildLevelTimes, cumulativePlayedSeconds, fillLevelTimes } from "@/lib/dashboard/level-times";
+import { Money, SectionTitle, StatTile } from "@/components/ui";
+import { buildLevelTimes, cumulativePlayedSeconds, fillLevelTimes, maxLevelPlaytime } from "@/lib/dashboard/level-times";
 import { RUNS_SHOWN, SESSIONS_SHOWN, type CharacterDetail } from "@/lib/dashboard/queries";
 import { buildSessions, sessionTagLabel, summarizeSessions } from "@/lib/dashboard/sessions";
-import { formatDateTime, formatDuration, formatDurationToMinute, formatInteger, formatMoney } from "@/lib/wow/format";
+import { formatDateTime, formatDuration, formatDurationToMinute, formatInteger, formatMoney, MAX_LEVEL } from "@/lib/wow/format";
 
 // Sections relevées par l'addon Allemano Ledger : temps par niveau, sessions de jeu et donjons.
 
@@ -12,13 +12,26 @@ export function LevelTimesSection({ character }: { character: CharacterDetail })
   const levelTimes = buildLevelTimes(character.levelTimes, character.playtime, character.level);
   // Le graphique ne trace que les niveaux relevés ; le tableau les liste tous.
   const allLevelTimes = fillLevelTimes(levelTimes, character.level);
-  const cumulativePlayed = cumulativePlayedSeconds(allLevelTimes, character.playtime?.totalSeconds ?? null);
+  // Le niveau maximum ne mène à aucun autre : son temps est donné à part, jamais comme un niveau en cours.
+  const maxLevel = maxLevelPlaytime(character.playtime, character.level);
+  const cumulativePlayed = cumulativePlayedSeconds(allLevelTimes, character.playtime?.totalSeconds ?? null, maxLevel?.reachedAfterSeconds ?? null);
   return (
     <section aria-labelledby="level-times" className="mt-8">
       <SectionTitle aside="Source : addon Allemano Ledger">
         <span id="level-times">Temps par niveau</span>
       </SectionTitle>
-      {levelTimes.length === 0 ? (
+      {maxLevel && (
+        <div className="mb-4 grid grid-cols-2 gap-3">
+          <StatTile label={`Temps au niveau ${MAX_LEVEL}`} value={formatDuration(maxLevel.playedSeconds)} hint="Niveau maximum, jusqu'au dernier relevé" />
+          <StatTile label={`Niveau ${MAX_LEVEL} atteint en`} value={formatDuration(maxLevel.reachedAfterSeconds)} hint="Temps de jeu (/played) au passage" />
+        </div>
+      )}
+      {levelTimes.length === 0 && maxLevel ? (
+        <p className="text-sm text-muted">
+          Aucun temps relevé pour les niveaux 1 à {MAX_LEVEL - 1} : l&apos;addon Allemano Ledger ne mesure que les niveaux gagnés après son
+          installation.
+        </p>
+      ) : levelTimes.length === 0 ? (
         <div className="panel p-5 text-sm text-muted">
           Aucun temps relevé pour ce personnage. L&apos;addon Allemano Ledger mesure le temps de jeu de chaque niveau à partir de son
           installation : connectez ce personnage, faites <code className="text-text">/reload</code>, puis synchronisez. Les niveaux gagnés

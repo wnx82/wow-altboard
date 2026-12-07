@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ScrollRegion } from "@/components/scroll-region";
 import type { CharacterListItem } from "@/lib/dashboard/queries";
-import { classKey, classLabel, formatDateTime, formatItemLevel, formatRelative, progressPercent } from "@/lib/wow/format";
+import { classKey, classLabel, formatDateTime, formatItemLevel, formatRelative, levelProgressPercent } from "@/lib/wow/format";
 import { ClassAvatar, FactionBadge, Meter, Money, ProfessionIcon, RankMedal } from "./ui";
 
 // Les deux vues de la liste des personnages de l'accueil : cartes et tableau.
@@ -59,11 +59,11 @@ export function CharacterCard({ character, now, rank }: { character: CharacterLi
         </div>
       </div>
 
-      {character.xpMax !== null && character.xp !== null && (
+      {levelProgressPercent(character.level, character.xp, character.xpMax) !== null && (
         <div className="mt-4">
           <div className="mb-1 flex items-baseline justify-between text-xs text-muted">
             <span>Expérience</span>
-            <span className="tabular-nums">{progressPercent(character.xp, character.xpMax)} %</span>
+            <span className="tabular-nums">{levelProgressPercent(character.level, character.xp, character.xpMax)} %</span>
           </div>
           <Meter value={character.xp} max={character.xpMax} label="Progression du niveau" />
         </div>
@@ -186,8 +186,8 @@ export function CharacterTable({ characters, now, ranks }: { characters: Charact
               </td>
               <td className="num">
                 {character.level ?? "—"}
-                {progressPercent(character.xp, character.xpMax) !== null && (
-                  <span className="block text-xs text-muted">{progressPercent(character.xp, character.xpMax)} %</span>
+                {levelProgressPercent(character.level, character.xp, character.xpMax) !== null && (
+                  <span className="block text-xs text-muted">{levelProgressPercent(character.level, character.xp, character.xpMax)} %</span>
                 )}
               </td>
               <td className="num">{formatItemLevel(character.itemLevel)}</td>

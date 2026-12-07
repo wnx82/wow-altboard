@@ -10,6 +10,8 @@ import {
   formatMoney,
   formatRelative,
   fractionalLevel,
+  levelProgressPercent,
+  MAX_LEVEL,
   progressPercent,
   splitMoney,
 } from "./format";
@@ -42,6 +44,14 @@ test("la progression est bornée et tolère les données absentes", () => {
   assert.equal(progressPercent(-5, 150), 0);
   assert.equal(progressPercent(10, 0), null);
   assert.equal(progressPercent(null, 150), null);
+});
+
+test("le niveau maximum ne progresse vers aucun niveau suivant", () => {
+  assert.equal(levelProgressPercent(59, 88, 150), 59);
+  assert.equal(levelProgressPercent(null, 88, 150), 59);
+  // Le jeu donne 0 / 217 400 au niveau 60 : ce n'est pas une progression vers le niveau 61.
+  assert.equal(levelProgressPercent(MAX_LEVEL, 0, 217_400), null);
+  assert.equal(levelProgressPercent(MAX_LEVEL + 1, 10, 100), null);
 });
 
 test("le niveau porte sa part d'expérience, sans jamais atteindre le niveau suivant", () => {

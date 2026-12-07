@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { ClassAvatar, FactionBadge, GameIcon, Meter, Money, StatTile } from "@/components/ui";
+import { maxLevelPlaytime } from "@/lib/dashboard/level-times";
 import type { CharacterDetail, CharacterLink } from "@/lib/dashboard/queries";
 import { classIconUrl } from "@/lib/wow/icons";
-import { classKey, classLabel, formatDateTime, formatDuration, formatInteger, formatItemLevel, formatRelative, progressPercent } from "@/lib/wow/format";
+import { classKey, classLabel, formatDateTime, formatDuration, formatInteger, formatItemLevel, formatRelative, MAX_LEVEL, progressPercent } from "@/lib/wow/format";
 
 // En-tête de la fiche : voisins, identité, dates et tuiles de la vue générale.
 
@@ -65,6 +66,9 @@ export function CharacterHero({ character, neighbors, now }: { character: Charac
 
 export function OverviewTiles({ character, now }: { character: CharacterDetail; now: Date }) {
   const totalPlayed = character.playtime?.totalSeconds ?? null;
+  const atMaxLevel = character.level !== null && character.level >= MAX_LEVEL;
+  const maxLevel = maxLevelPlaytime(character.playtime, character.level);
+  const measured = character.playtime?.measuredAt ? `Relevé ${formatRelative(character.playtime.measuredAt, now)}` : null;
   return (
     <section
       aria-label="Vue générale"
@@ -74,7 +78,10 @@ export function OverviewTiles({ character, now }: { character: CharacterDetail; 
         label="Niveau"
         value={character.level ?? "—"}
         hint={
-          character.xp !== null && character.xpMax !== null ? (
+          // Le niveau maximum ne mène à aucun autre : l'expérience 0 / 217 400 du jeu n'y est pas une progression.
+          atMaxLevel ? (
+            "Niveau maximum"
+          ) : character.xp !== null && character.xpMax !== null ? (
             <>
               <Meter value={character.xp} max={character.xpMax} label="Progression du niveau" />
               <span className="mt-1 block">
@@ -91,7 +98,7 @@ export function OverviewTiles({ character, now }: { character: CharacterDetail; 
         <StatTile
           label="Temps de jeu"
           value={formatDuration(totalPlayed)}
-          hint={character.playtime?.measuredAt ? `Relevé ${formatRelative(character.playtime.measuredAt, now)}` : undefined}
+          hint={[maxLevel && `dont ${formatDuration(maxLevel.playedSeconds)} au niveau ${MAX_LEVEL}`, measured].filter(Boolean).join(" · ") || undefined}
         />
       )}
       <StatTile

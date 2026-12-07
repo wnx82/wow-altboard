@@ -3,7 +3,7 @@
 
 import type { Filters, GoalState, Sort, SortKey } from "@/lib/dashboard/browser-state";
 import type { CharacterListItem } from "@/lib/dashboard/queries";
-import { classLabel } from "@/lib/wow/format";
+import { classLabel, MAX_LEVEL } from "@/lib/wow/format";
 import { fold } from "./inventory-view";
 
 export const collator = new Intl.Collator("fr", { sensitivity: "base", numeric: true });
@@ -26,7 +26,8 @@ function sortValue(character: CharacterListItem, key: SortKey): number | string 
     case "activity":
       return Date.parse(character.sourceLastSeenAt);
     case "progress":
-      return character.xp !== null && character.xpMax ? character.xp / character.xpMax : null;
+      // Au niveau maximum, aucune progression : rangé avec les personnages sans expérience connue.
+      return character.xp !== null && character.xpMax && (character.level === null || character.level < MAX_LEVEL) ? character.xp / character.xpMax : null;
   }
 }
 

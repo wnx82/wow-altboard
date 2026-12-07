@@ -3,7 +3,7 @@ import { ScrollRegion } from "@/components/scroll-region";
 import { TrendChart, type TrendPoint } from "@/components/trend-chart";
 import { buildHistory } from "@/lib/dashboard/history";
 import type { CharacterDetail } from "@/lib/dashboard/queries";
-import { formatDateTime, formatInteger, formatItemLevel, formatMoney, fractionalLevel, PLAYER_TIME_ZONE, progressPercent } from "@/lib/wow/format";
+import { formatDateTime, formatInteger, formatItemLevel, formatMoney, fractionalLevel, levelProgressPercent, PLAYER_TIME_ZONE } from "@/lib/wow/format";
 
 // Progression : courbes du niveau et de l'or, derniers changements, tableau des relevés.
 
@@ -17,7 +17,7 @@ export function HistorySection({ character }: { character: CharacterDetail }) {
     .filter((snapshot) => snapshot.level !== null)
     .map((snapshot) => {
       const value = fractionalLevel(snapshot.level!, snapshot.xp, snapshot.xpMax);
-      const percentOfLevel = progressPercent(snapshot.xp, snapshot.xpMax);
+      const percentOfLevel = levelProgressPercent(snapshot.level, snapshot.xp, snapshot.xpMax);
       return {
         at: snapshot.capturedAt.toISOString(),
         value,

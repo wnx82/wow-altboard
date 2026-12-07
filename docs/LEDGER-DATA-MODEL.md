@@ -165,8 +165,9 @@ réglages et les erreurs de l'addon ne sont ni lus ni transmis.
 | Page | Finances : les PC s'additionnent ; une journée identique reçue de deux PC est comptée une fois. Bilan par heure à partir de 30 minutes de jeu, temps cumulé de tous les personnages (plusieurs comptes joués en même temps s'additionnent) |
 | Page | Seule la dernière session peut être affichée « en cours ». Expérience par heure calculée seulement si la durée atteint une minute |
 | Page | Niveau en cours affiché seulement s'il est égal au niveau du personnage ; durée = `played.total − levelStart.playedTotal`, donc arrêtée au dernier relevé |
-| Page | Le tableau liste tous les niveaux jusqu'à celui du personnage ; un niveau jamais relevé y figure « non mesuré ». Le graphique ne trace que les niveaux relevés |
-| Page | Temps cumulé = `/played` total à la fin du niveau : `played.total` pour le niveau en cours, puis on retranche le temps de chaque niveau en remontant ; à défaut, addition depuis le niveau 1. Un niveau sans temps mesuré n'a pas de cumul et interrompt le calcul |
+| Page | Niveau maximum (60, site 0.45.1) : jamais un niveau en cours, aucun niveau 61. Le temps qui y est passé (`played.total − levelStart.playedTotal`) et le `/played` au passage (`levelStart.playedTotal`) sont affichés à part (`maxLevelPlaytime`) |
+| Page | Le tableau liste tous les niveaux jusqu'à celui du personnage, au plus jusqu'à « 59 → 60 » ; un niveau jamais relevé y figure « non mesuré ». Le graphique ne trace que les niveaux relevés |
+| Page | Temps cumulé = `/played` total à la fin du niveau : `played.total` pour le niveau en cours (`levelStart.playedTotal` pour « 59 → 60 » au niveau maximum), puis on retranche le temps de chaque niveau en remontant ; à défaut, addition depuis le niveau 1. Un niveau sans temps mesuré n'a pas de cumul et interrompt le calcul |
 
 Tables : `character_playtime`, `character_level_times`, `character_sessions` et
 `character_ledger_days` ([DATABASE](DATABASE.md)). Contrat : champs `playtime`, `sessions` et
