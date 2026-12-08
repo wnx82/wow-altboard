@@ -225,6 +225,13 @@
       "when": 1796583769263,
       "tag": "0031_writs_tracking_shopping",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796768925034,
+      "tag": "0032_character_roster",
+      "breakpoints": true
     }
   ]
 }

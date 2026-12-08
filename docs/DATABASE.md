@@ -28,7 +28,7 @@
 - Variables `WOW_DATABASE_URL`, `WOW_DATABASE_URL_DIRECT`, `WOW_TEST_DATABASE_URL` : jamais de nom
   générique, qui pourrait exister dans l'environnement pour un autre projet.
 
-## Tables (77)
+## Tables (79)
 
 Conventions : clés `bigint` générées, dates en `timestamptz`, argent en pièces de cuivre.
 
@@ -204,6 +204,15 @@ Saisie sur le site (page Achats, boutons de la page Commissions), jamais par l'a
 | Table | Clé | Contenu |
 |---|---|---|
 | `shopping_items` | `id` ; `item_id` unique | Objet du jeu à acheter : quantité (1 à 100 000), origine (« Commissions », 40 caractères au plus), date d'achat coché (null : à acheter). 500 objets au plus. Ajouter un objet déjà listé augmente sa quantité et le remet à acheter. Survit à la réinitialisation des personnages |
+
+### Plan des personnages
+
+Saisi sur le site (page Personnages : plan collé, ajout, modification, liens), jamais par l'agent.
+
+| Table | Clé | Contenu |
+|---|---|---|
+| `roster_slots` | `id` ; `character_id` unique (null permis) | Emplacement prévu sur un compte : position, classe (jeton du jeu), deux métiers au plus (ligne de compétence, distincts), personnage lié (null : à créer). 50 emplacements au plus par compte. Supprimé avec le compte ; le personnage supprimé rend l'emplacement à créer (`set null`). Survit à la réinitialisation des personnages, sans ses liens |
+| `roster_heritage` | `(account_id, skill_line)` | Palier 150 d'un métier d'artisanat sur un compte (point d'héritage) : emplacement désigné (null : le premier du plan qui prévoit le métier ; `set null` quand il est retiré) et coche manuelle (`checked_at`, null : non cochée). Le palier atteint par synchronisation n'est pas stocké : la page le calcule. Supprimé avec le compte |
 
 ### Surveillance des serveurs de jeu
 
@@ -428,6 +437,7 @@ Derrière PgBouncer, les migrations passent en connexion directe. Le suivi est t
 | `0029_read_tokens_cooldown_notices` | `read_tokens` (jetons de lecture : empreinte, libellé, création, dernier usage, révocation), colonnes `notification_state.cooldown_notices` (jsonb, null : pas encore relevé) et `last_cooldown_digest` (ajouts seuls). Aucune ligne modifiée ni supprimée ; les événements de cooldowns ne sont pas ajoutés à `app_settings.notify_events` (à cocher soi-même). Retour arrière : supprimer la table et les deux colonnes |
 | `0030_watched_cooldowns` | colonnes `app_settings.watched_cooldown_spells` (jsonb, sorts des cooldowns suivis ; null : étoffe lunaire 18560 et transmutation d'arcanite 17187) et `cooldown_notice_minutes` (smallint, rappel avant la fin ; null : 60), contrainte `app_settings_cooldown_notice_check` (5 à 1 440 minutes). Ajouts seuls, aucune ligne modifiée. Retour arrière : supprimer la contrainte et les deux colonnes |
 | `0031_writs_tracking_shopping` | table `shopping_items` (liste d'achats), colonne `checklist_items.source_key` (texte, null pour les tâches existantes) et son index unique. Ajouts seuls, aucune ligne modifiée. Retour arrière : supprimer l'index, la colonne et la table |
+| `0032_character_roster` | tables `roster_slots` (plan des personnages) et `roster_heritage` (points d'héritage), leurs index et clés étrangères (`wow_accounts` en cascade, `characters` et `roster_slots` en `set null`). Ajouts seuls, aucune ligne modifiée. Retour arrière : supprimer `roster_heritage` puis `roster_slots` |
 
 ## Checkpoint B
 

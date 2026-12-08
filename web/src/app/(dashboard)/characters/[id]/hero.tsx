@@ -12,7 +12,7 @@ export function CharacterHero({ character, neighbors, now }: { character: Charac
   return (
     <>
     <nav aria-label="Autres personnages" className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-      <Link href="/" className="page-eyebrow hover:underline">
+      <Link href="/characters" className="page-eyebrow hover:underline">
         Tous les personnages
       </Link>
       <span className="flex flex-wrap gap-x-4 text-sm">

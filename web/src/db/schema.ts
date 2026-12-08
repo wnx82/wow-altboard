@@ -1647,6 +1647,53 @@ export const shoppingItems = pgTable(
   ],
 );
 
+// Plan des personnages : emplacements prévus par compte (une classe, deux métiers au plus), liés au
+// personnage réel quand il existe. Sans lien, l'emplacement est « à créer ». Supprimer le personnage
+// rend l'emplacement à créer ; supprimer le compte efface son plan.
+export const rosterSlots = pgTable(
+  "roster_slots",
+  {
+    id: id(),
+    accountId: bigint("account_id", { mode: "number" })
+      .notNull()
+      .references(() => wowAccounts.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    class: text("class").notNull(),
+    // Lignes de compétence (skillLine) des deux métiers prévus, null quand l'emplacement n'en prévoit pas.
+    profession1: integer("profession_1"),
+    profession2: integer("profession_2"),
+    characterId: bigint("character_id", { mode: "number" }).references(() => characters.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("roster_slots_account_idx").on(t.accountId, t.position),
+    // Un personnage remplit un emplacement au plus ; les emplacements à créer (null) ne se gênent pas.
+    uniqueIndex("roster_slots_character_idx").on(t.characterId),
+    check(
+      "roster_slots_values_check",
+      sql`char_length(${t.class}) between 1 and 20 and ${t.position} >= 0 and (${t.profession1} is null or ${t.profession1} > 0) and (${t.profession2} is null or ${t.profession2} > 0) and (${t.profession1} is null or ${t.profession2} is null or ${t.profession1} <> ${t.profession2})`,
+    ),
+  ],
+);
+
+// Points d'héritage d'un compte : un par métier d'artisanat monté à 150. slot_id : emplacement
+// désigné pour ce palier (null : le premier du plan qui prévoit le métier) ; checked_at : palier
+// coché à la main, quand la synchronisation ne le montre pas.
+export const rosterHeritage = pgTable(
+  "roster_heritage",
+  {
+    accountId: bigint("account_id", { mode: "number" })
+      .notNull()
+      .references(() => wowAccounts.id, { onDelete: "cascade" }),
+    skillLine: integer("skill_line").notNull(),
+    slotId: bigint("slot_id", { mode: "number" }).references(() => rosterSlots.id, { onDelete: "set null" }),
+    checkedAt: ts("checked_at"),
+    updatedAt: updatedAt(),
+  },
+  (t) => [primaryKey({ columns: [t.accountId, t.skillLine] }), check("roster_heritage_skill_line_check", sql`${t.skillLine} > 0`)],
+);
+
 // ---------------------------------------------------------------------------
 // Surveillance des serveurs de jeu
 // ---------------------------------------------------------------------------

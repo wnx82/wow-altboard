@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { activeNav, isActiveLink, NAV_GROUPS, type NavGroup } from "@/lib/navigation";
+import { activeNav, HOME_ITEM, isActiveLink, NAV_GROUPS, type NavGroup } from "@/lib/navigation";
 
 /** Sur téléphone, un seul bouton ouvre tous les groupes. */
 const ALL = "all";
@@ -48,7 +48,7 @@ function GroupLinks({ group, pathname, onNavigate }: { group: NavGroup; pathname
 }
 
 /**
- * Navigation principale en trois groupes déroulants. Une liste se ferme au choix d'une page, à un
+ * Navigation principale : l'accueil, puis trois groupes déroulants. Une liste se ferme au choix d'une page, à un
  * clic ailleurs, avec Échap ou quand le focus quitte la navigation.
  */
 export function MainNav() {
@@ -58,6 +58,7 @@ export function MainNav() {
   const open = opened?.pathname === pathname ? opened.id : null;
   const root = useRef<HTMLElement>(null);
   const current = activeNav(pathname);
+  const home = isActiveLink(HOME_ITEM.href, pathname);
 
   const toggle = (id: string) => setOpened(open === id ? null : { id, pathname });
   const close = () => setOpened(null);
@@ -112,6 +113,14 @@ export function MainNav() {
         </button>
         {open === ALL && (
           <div id={`nav-${ALL}`} className="nav-panel absolute inset-x-0 top-full grid gap-4 px-4 py-4 sm:grid-cols-3 sm:px-6">
+            <Link
+              href={HOME_ITEM.href}
+              aria-current={home ? "page" : undefined}
+              onClick={close}
+              className={`rounded-lg px-3 py-2 text-sm font-semibold transition-colors sm:col-span-3 ${home ? "bg-gold/15 text-gold" : "text-text hover:bg-white/5"}`}
+            >
+              {HOME_ITEM.label}
+            </Link>
             {NAV_GROUPS.map((group) => (
               <section key={group.id} aria-label={group.label}>
                 <p className="eyebrow px-3 pb-1">{group.label}</p>
@@ -126,17 +135,22 @@ export function MainNav() {
 
       {/* Écran large : un bouton par groupe, celui de la page en cours en or. */}
       <ul className="hidden items-center gap-1 md:flex">
+        <li>
+          <Link href={HOME_ITEM.href} aria-current={home ? "page" : undefined} className={button(home)}>
+            {HOME_ITEM.label}
+          </Link>
+        </li>
         {NAV_GROUPS.map((group) => (
           <li key={group.id} className="relative">
             <button
               type="button"
-              className={button(current?.group.id === group.id)}
+              className={button(current?.group?.id === group.id)}
               aria-expanded={open === group.id}
               aria-controls={`nav-${group.id}`}
               onClick={() => toggle(group.id)}
             >
               {group.label}
-              {current?.group.id === group.id && current.item.label !== group.label && (
+              {current?.group?.id === group.id && current.item.label !== group.label && (
                 <span className="hidden text-text/80 lg:inline">· {current.item.label}</span>
               )}
               <Chevron open={open === group.id} />

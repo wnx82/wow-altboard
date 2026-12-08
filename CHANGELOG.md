@@ -4,6 +4,46 @@ Deux versions, chacune en SemVer : le **site** (`web/package.json`) et l'**agent
 (`agent/Directory.Build.props`, étiquette `agent-vX.Y.Z` pour une release). Le pied de page du
 tableau de bord affiche les deux. Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## Site 0.46.0 — 2026-12-08
+
+Accueil et page Personnages séparés ; plan des personnages par compte, points d'héritage et
+cooldowns visés. Migration `0032_character_roster` (ajouts seuls).
+
+### Ajouté
+
+- **Accueil** : lien à part dans l'en-tête, devant les trois menus (et en tête du menu sur
+  téléphone). Il mène à `/`, la page principale d'avant, inchangée (podium, cooldowns, liste des
+  personnages, or, opportunités).
+- **Personnages** (`/characters`, menu Personnages) : un tableau par compte, sous la bannière du
+  compte. Chaque ligne donne l'icône et la couleur de la classe, le personnage (lien vers sa fiche,
+  royaume, niveau) et les deux métiers prévus avec leur icône, leur niveau et une barre vers 300.
+  Les emplacements du plan sans personnage sont marqués **À créer** (ligne hachurée, icônes
+  grisées). Un personnage de la classe, libre sur le compte, est proposé pour le lien : bouton
+  « Lier » sur la ligne, ou « Lier les N personnages trouvés » pour tout le compte ; les paires qui
+  partagent le plus de métiers passent d'abord. « Modifier » change la classe et les métiers, lie
+  ou délie un personnage (de la classe prévue seulement ; changer de classe délie), ou retire
+  l'emplacement. Un métier prévu que le personnage n'a pas est « pas encore appris » ; un métier
+  qu'il a en plus est signalé (« Aussi : … »). Les personnages hors plan suivent, avec « + Plan »
+  pour les y ajouter (classe et métiers principaux repris, lien posé).
+- **Importer un plan** : coller un tableau (« Démoniste Couture Dépeçage », une ligne par
+  personnage, tabulations acceptées). Une ligne « Compte Aedot » choisit le compte des lignes
+  suivantes, sinon le compte choisi dans la liste ; ajout à la suite ou remplacement du plan des
+  comptes cités. Les titres et tableaux annexes sont ignorés et rapportés ; un métier inconnu ou
+  en double bloque l'import, avec le numéro de ligne.
+- **Points d'héritage** : pour chaque compte planifié, les six métiers d'artisanat (couture,
+  alchimie, enchantement, travail du cuir, forge, ingénierie) à monter à 150. Personnage désigné :
+  le premier du plan qui prévoit le métier, ou celui choisi dans la liste. Le palier se coche seul
+  dès qu'un personnage du compte atteint 150 (synchronisation), sinon à la main ; points par
+  compte et points restants sur l'ensemble des comptes.
+- **Cooldowns à terme** : étoffe lunaire, transmutation d'arcanite et sel de fonderoc raffiné,
+  nombre de personnages du plan qui pourront les faire par compte et au total, et ceux qui les
+  font déjà d'après Craft Tracker.
+
+### Modifié
+
+- La fiche d'un personnage relève désormais du menu Personnages ; son lien « Tous les
+  personnages » mène à la nouvelle page. La recherche (Ctrl+K) propose aussi l'Accueil.
+
 ## Site 0.45.1 — 2026-12-07
 
 Niveau maximum (60) : plus de progression vers un niveau 61 qui n'existe pas. Aucune migration.

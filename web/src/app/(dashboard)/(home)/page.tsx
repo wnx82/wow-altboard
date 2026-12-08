@@ -31,12 +31,12 @@ import { syncStatusRuntime } from "@/lib/status/runtime";
 import { getServiceSummaries } from "@/lib/status/view";
 import { formatDateTime, formatMoney, formatRelative, PLAYER_TIME_ZONE } from "@/lib/wow/format";
 
-export const metadata: Metadata = { title: "Mes personnages" };
+export const metadata: Metadata = { title: "Accueil" };
 
 const shortDate = new Intl.DateTimeFormat("fr-BE", { day: "numeric", month: "short", timeZone: PLAYER_TIME_ZONE });
 const plural = (count: number, word: string) => `${count} ${word}${count > 1 ? "s" : ""}`;
 
-export default async function CharactersPage() {
+export default async function HomePage() {
   await requireSession();
   const db = getDatabase();
   const now = new Date();

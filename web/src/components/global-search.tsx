@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { SearchResults } from "@/lib/dashboard/global-search";
 import { fold } from "@/lib/dashboard/inventory-view";
-import { NAV_GROUPS } from "@/lib/navigation";
+import { HOME_ITEM, NAV_GROUPS } from "@/lib/navigation";
 import { classKey, formatInteger, REACTION_LABELS } from "@/lib/wow/format";
 import { ItemThumb } from "./item-slots";
 import { ClassAvatar } from "./ui";
@@ -18,7 +18,7 @@ const DEBOUNCE_MS = 180;
 
 type Option = { id: string; href: string; group: "Pages" | "Personnages" | "Objets" | "Recettes" | "Factions"; content: React.ReactNode; label: string };
 
-const PAGES = NAV_GROUPS.flatMap((group) => group.items.map((item) => ({ ...item, group: group.label })));
+const PAGES = [{ ...HOME_ITEM, group: "Accueil" }, ...NAV_GROUPS.flatMap((group) => group.items.map((item) => ({ ...item, group: group.label })))];
 
 /** Assez long pour interroger le serveur : deux lettres, ou un identifiant d'objet. */
 const searchable = (needle: string) => needle.length >= 2 || /^\d+$/.test(needle);
