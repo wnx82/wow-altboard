@@ -104,7 +104,7 @@ describe("plan des personnages", () => {
     // Forge : le guerrier choisi plutôt que le paladin, premier du plan.
     assert.deepEqual([byName.Forge.slot?.slotId, byName.Forge.chosen, byName.Forge.slot?.character], [4, true, null]);
     assert.equal(byName.Alchimie.slot, null);
-    assert.deepEqual([heritage.points, heritage.max], [2, 6]);
+    assert.deepEqual([heritage.points, heritage.max, heritage.gain], [2, 6, 2]);
     assert.deepEqual(view.heritage, { points: 2, max: 6, remaining: 4 });
     // Les badges d'héritage suivent la désignation.
     const rows = view.accounts[0].rows as SlotRow[];
@@ -114,6 +114,12 @@ describe("plan des personnages", () => {
       { skillLine: 164, done: false },
       { skillLine: 202, done: false },
     ]);
+    // Points encore à gagner : aucun pour le démoniste et le mage (acquis), deux pour le guerrier
+    // (forge choisie, ingénierie en premier), aucun pour le paladin (sa forge revient au guerrier).
+    assert.deepEqual(
+      rows.map((row) => row.heritageGain),
+      [0, 0, 0, 2],
+    );
   });
 
   test("cooldowns à terme : personnages prévus par compte, et ceux qui les font déjà", () => {

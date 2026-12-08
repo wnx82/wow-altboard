@@ -15,6 +15,7 @@ import {
   toggleHeritageAction,
   updateSlotAction,
 } from "@/lib/roster/actions";
+import { professionLabel } from "@/lib/roster/catalog";
 import { MAX_IMPORT_LENGTH } from "@/lib/roster/limits";
 import type { HeritageEntry, RosterAccount, RosterCharacter, SlotProfession, SlotRow } from "@/lib/roster/view";
 import { classKey, classLabel } from "@/lib/wow/format";
@@ -216,17 +217,36 @@ function AddSlotForm({ accountId, classes, professions, onClose }: { accountId: 
   );
 }
 
-function HeritageBadges({ heritage }: { heritage: SlotRow["heritage"] }) {
+/**
+ * Héritage d'un emplacement : les points qu'il rapportera encore (un par métier de production
+ * désigné, pas encore à 150 sur le compte), puis un badge par métier désigné.
+ */
+function HeritageBadges({ heritage, gain }: { heritage: SlotRow["heritage"]; gain: number }) {
   if (heritage.length === 0) return <span className="text-faint">—</span>;
   return (
-    <span className="flex flex-wrap gap-1.5">
-      {heritage.map((entry) => (
-        <span key={entry.skillLine} className="badge" data-tone={entry.done ? "ok" : undefined} title={entry.done ? "Palier 150 atteint : point d'héritage acquis" : "Palier 150 à atteindre pour un point d'héritage"}>
-          <ProfessionIcon skillLine={entry.skillLine} size={14} />
-          150 {entry.done ? "✓" : ""}
-          <span className="sr-only">{entry.done ? " atteint" : " à atteindre"}</span>
+    <span className="grid justify-items-start gap-1.5">
+      {gain > 0 ? (
+        <span className="heritage-gain" title={`Monter ${gain > 1 ? "ces deux métiers" : "ce métier"} à 150 rapporte ${gain} point${gain > 1 ? "s" : ""} d'héritage au compte`}>
+          +{gain} point{gain > 1 ? "s" : ""} d&apos;héritage
         </span>
-      ))}
+      ) : (
+        <span className="text-xs font-semibold text-ok">Point{heritage.length > 1 ? "s" : ""} acquis</span>
+      )}
+      <span className="flex flex-wrap gap-1.5">
+        {heritage.map((entry) => {
+          const name = professionLabel(entry.skillLine);
+          return (
+            <span key={entry.skillLine} className="badge" data-tone={entry.done ? "ok" : undefined} title={entry.done ? `${name} : palier 150 atteint, point acquis` : `${name} : palier 150 à atteindre`}>
+              <ProfessionIcon skillLine={entry.skillLine} size={14} />
+              150 {entry.done ? "✓" : ""}
+              <span className="sr-only">
+                {" "}
+                {name} {entry.done ? "atteint" : "à atteindre"}
+              </span>
+            </span>
+          );
+        })}
+      </span>
     </span>
   );
 }
@@ -332,7 +352,7 @@ export function RosterTable({ account, classes, professions }: { account: Roster
                     <ProfessionCell profession={row.professions[1]} />
                   </td>
                   <td>
-                    <HeritageBadges heritage={row.heritage} />
+                    <HeritageBadges heritage={row.heritage} gain={row.heritageGain} />
                   </td>
                   <td className="text-right">
                     <button

@@ -46,6 +46,8 @@ export type SlotRow = {
   offPlan: { skillLine: number; name: string; rank: number | null }[];
   /** Paliers d'héritage confiés à cet emplacement, et s'ils sont atteints. */
   heritage: { skillLine: number; done: boolean }[];
+  /** Points d'héritage que cet emplacement rapportera encore : ses métiers de production désignés, pas encore à 150 sur le compte. */
+  heritageGain: number;
   /** Personnages qu'on peut lier : de la classe, libres, ou celui déjà lié. */
   linkOptions: { id: number; name: string; level: number | null }[];
 };
@@ -78,8 +80,8 @@ export type RosterAccount = {
   toCreate: number;
   unplanned: number;
   suggestions: number;
-  /** Null sans plan : les points d'héritage ne sont suivis que pour un compte planifié. */
-  heritage: { entries: HeritageEntry[]; points: number; max: number } | null;
+  /** Null sans plan : les points d'héritage ne sont suivis que pour un compte planifié. gain : points que le plan rapportera encore. */
+  heritage: { entries: HeritageEntry[]; points: number; max: number; gain: number } | null;
 };
 
 export type CooldownProjection = {
@@ -208,6 +210,7 @@ export function buildRosterView({
 
     const slotRows = accountSlots.map((slot): SlotRow => {
       const record = slotCharacter(slot);
+      const carried = entries.filter((entry) => entry.slot?.slotId === slot.id);
       const character = record ? toCharacter(record) : null;
       const suggestionId = suggestions.get(slot.id);
       const suggestion = suggestionId === undefined ? null : toCharacter(characterById.get(suggestionId)!);
@@ -232,7 +235,8 @@ export function buildRosterView({
         offPlan: (character?.professions ?? [])
           .filter((profession) => !slot.professions.includes(profession.skillLine))
           .map(({ skillLine, name, rank }) => ({ skillLine, name, rank })),
-        heritage: entries.filter((entry) => entry.slot?.slotId === slot.id).map((entry) => ({ skillLine: entry.skillLine, done: entry.done !== null })),
+        heritage: carried.map((entry) => ({ skillLine: entry.skillLine, done: entry.done !== null })),
+        heritageGain: carried.filter((entry) => entry.done === null).length,
         linkOptions: accountCharacters
           .filter((candidate) => candidate.class === slot.classToken && (!linked.has(candidate.id) || candidate.id === slot.characterId))
           .sort(byLevel)
@@ -257,7 +261,10 @@ export function buildRosterView({
       toCreate: slotRows.length - created,
       unplanned: unplanned.length,
       suggestions: slotRows.filter((row) => row.suggestion !== null).length,
-      heritage: accountSlots.length > 0 ? { entries, points, max: HERITAGE_PROFESSIONS.length } : null,
+      heritage:
+        accountSlots.length > 0
+          ? { entries, points, max: HERITAGE_PROFESSIONS.length, gain: slotRows.reduce((total, row) => total + row.heritageGain, 0) }
+          : null,
     };
   });
 

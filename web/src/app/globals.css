@@ -917,6 +917,19 @@ body {
     white-space: nowrap;
   }
   .todo-badge[data-size="sm"] { padding: 0 0.45rem; font-size: 0.64rem; }
+  /* Points d'héritage qu'un emplacement rapportera encore : une pastille dorée pleine. */
+  .heritage-gain {
+    display: inline-flex;
+    align-items: center;
+    border-radius: 999px;
+    padding: 0.12rem 0.6rem;
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #1a1306;
+    background: linear-gradient(180deg, #f0cf85, #d2a24b);
+    box-shadow: 0 0 14px -4px rgb(227 189 106 / 0.7);
+    white-space: nowrap;
+  }
   .heritage-table { min-width: 40rem; }
   .heritage-table .meter { width: 4rem; }
   .heritage-table tfoot :is(th, td) { padding: 0.7rem 0.9rem; border-top: 1px solid var(--line); background: rgb(255 255 255 / 0.025); }

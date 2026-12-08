@@ -4,6 +4,20 @@ Deux versions, chacune en SemVer : le **site** (`web/package.json`) et l'**agent
 (`agent/Directory.Build.props`, étiquette `agent-vX.Y.Z` pour une release). Le pied de page du
 tableau de bord affiche les deux. Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## Site 0.47.0 — 2026-12-09
+
+Personnages : ce que chaque emplacement rapportera en points d'héritage. Aucune migration.
+
+### Ajouté
+
+- Colonne Héritage du tableau d'un compte : une pastille dorée « +1 point d'héritage », ou
+  « +2 points d'héritage » quand l'emplacement porte deux métiers de production, pour les métiers
+  qui lui sont confiés et pas encore à 150 sur le compte. Un emplacement dont les paliers sont
+  déjà atteints affiche « Point acquis ». Un métier confié à un autre emplacement ne compte pas :
+  le point n'est gagné qu'une fois par compte.
+- Bannière du compte : le total des points que le plan rapportera encore (« Héritage 1 / 6 ·
+  +5 prévus »).
+
 ## Site 0.46.0 — 2026-12-08
 
 Accueil et page Personnages séparés ; plan des personnages par compte, points d'héritage et

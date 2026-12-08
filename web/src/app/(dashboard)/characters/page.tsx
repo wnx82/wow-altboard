@@ -139,6 +139,7 @@ function AccountRoster({ account, classes, professions }: { account: RosterAccou
               <strong>
                 {account.heritage.points} / {account.heritage.max}
               </strong>
+              {account.heritage.gain > 0 && <span className="text-gold"> · +{account.heritage.gain} prévus</span>}
             </li>
           )}
           {account.suggestions > 0 && (
