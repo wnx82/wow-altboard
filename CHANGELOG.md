@@ -4,6 +4,28 @@ Deux versions, chacune en SemVer : le **site** (`web/package.json`) et l'**agent
 (`agent/Directory.Build.props`, étiquette `agent-vX.Y.Z` pour une release). Le pied de page du
 tableau de bord affiche les deux. Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## Site 0.50.0 — 2026-12-10
+
+Les vues de la section BiS accessibles dès la première demande, et les recherches d'objets qui
+disent quel personnage les garde. Pas de migration.
+
+### Ajouté
+
+- **Inventaires** : une recherche affiche, au-dessus de la grille, la liste **Où se trouvent ces
+  objets** : chaque objet trouvé (30 au plus) avec ses détenteurs, les plus gros d'abord :
+  personnage et endroit (sacs, banque, courrier, enchères) ou banque de guilde et onglet, avec la
+  quantité. Les filtres s'appliquent ; un nom de personnage mène à sa fiche.
+- **Recherche globale** (Ctrl K) : sous chaque objet possédé, ses trois plus gros détenteurs
+  (personnage ou `<banque de guilde>`) et le nombre des autres.
+
+### Modifié
+
+- Section BiS d'un personnage dont la spécialisation n'est pas encore choisie : trois boutons,
+  **Voir le BiS niveau 60**, **BiS de mes objets** et **Résistance au feu**. Chacun retient la
+  spécialisation, lit le guide puis ouvre sa vue. Avant, seules les fiches déjà demandées montraient
+  les deux dernières vues.
+- Le sélecteur de vue porte l'étiquette visible « Afficher ».
+
 ## Site 0.49.0 — 2026-12-10
 
 Section BiS de la fiche d'un personnage : le meilleur équipement parmi vos objets, d'après leurs

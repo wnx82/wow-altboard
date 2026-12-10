@@ -18,10 +18,26 @@ export const MAX_RECIPES = 5;
 export const MAX_FACTIONS = 4;
 /** Fabricants nommés par recette ; les autres sont seulement comptés. */
 export const MAX_CRAFTERS = 4;
+/** Détenteurs nommés par objet ; les autres sont seulement comptés. */
+export const MAX_HOLDERS = 3;
 
 export type SearchCharacter = { id: number; name: string; realm: string; class: string | null; level: number | null };
-/** owned : exemplaires possédés, tous détenteurs confondus ; un objet non possédé mène à sa fiche de marché. */
-export type SearchItem = { itemKey: string; name: string; quality: number | null; icon: string | null; owned: number; href: string };
+/** Personnage, ou banque de guilde entre chevrons, qui garde un objet, et combien. */
+export type SearchHolder = { name: string; quantity: number };
+/**
+ * owned : exemplaires possédés, tous détenteurs confondus ; un objet non possédé mène à sa fiche de
+ * marché. holders : les plus gros détenteurs d'abord, au plus MAX_HOLDERS ; holderCount les compte tous.
+ */
+export type SearchItem = {
+  itemKey: string;
+  name: string;
+  quality: number | null;
+  icon: string | null;
+  owned: number;
+  holders: SearchHolder[];
+  holderCount: number;
+  href: string;
+};
 /** Recette apprise par au moins un personnage, désignée par l'objet qu'elle fabrique. */
 export type SearchRecipe = {
   spellId: number;
@@ -103,30 +119,49 @@ export async function searchEverything(db: Database, raw: string | null | undefi
   ]);
 
   const ownedKeys = ownedRows.map((row) => row.itemKey);
+  // Exemplaires par détenteur : sacs, banque, courrier et ventes d'un personnage additionnés, puis
+  // chaque banque de guilde (tous onglets).
   const quantities = new Map<string, number>();
+  const holders = new Map<string, SearchHolder[]>();
   if (ownedKeys.length > 0) {
-    const rows = await db.execute<{ item_key: string; quantity: number }>(sql`
-      select item_key, sum(quantity)::int as quantity from (
-        select ${t.characterItems.itemKey} as item_key, ${t.characterItems.quantity} as quantity from ${t.characterItems} where ${inArray(t.characterItems.itemKey, ownedKeys)}
+    const rows = await db.execute<{ item_key: string; holder_key: string; holder: string; quantity: number }>(sql`
+      select item_key, holder_key, holder, sum(quantity)::int as quantity from (
+        select ${t.characterItems.itemKey} as item_key, 'c' || ${t.characters.id} as holder_key, ${t.characters.name} as holder, ${t.characterItems.quantity} as quantity
+          from ${t.characterItems} join ${t.characters} on ${t.characters.id} = ${t.characterItems.characterId}
+          where ${inArray(t.characterItems.itemKey, ownedKeys)}
         union all
-        select ${t.characterHoldings.itemKey}, ${t.characterHoldings.quantity} from ${t.characterHoldings} where ${inArray(t.characterHoldings.itemKey, ownedKeys)}
+        select ${t.characterHoldings.itemKey}, 'c' || ${t.characters.id}, ${t.characters.name}, ${t.characterHoldings.quantity}
+          from ${t.characterHoldings} join ${t.characters} on ${t.characters.id} = ${t.characterHoldings.characterId}
+          where ${inArray(t.characterHoldings.itemKey, ownedKeys)}
         union all
-        select ${t.guildBankItems.itemKey}, ${t.guildBankItems.quantity} from ${t.guildBankItems} where ${inArray(t.guildBankItems.itemKey, ownedKeys)}
-      ) held group by item_key`);
-    for (const row of rows.rows) quantities.set(row.item_key, Number(row.quantity));
+        select ${t.guildBankItems.itemKey}, 'g' || ${t.guildBanks.id}, '<' || ${t.guildBanks.name} || '>', ${t.guildBankItems.quantity}
+          from ${t.guildBankItems} join ${t.guildBanks} on ${t.guildBanks.id} = ${t.guildBankItems.guildBankId}
+          where ${inArray(t.guildBankItems.itemKey, ownedKeys)}
+      ) held group by item_key, holder_key, holder`);
+    for (const row of rows.rows) {
+      const quantity = Number(row.quantity);
+      quantities.set(row.item_key, (quantities.get(row.item_key) ?? 0) + quantity);
+      const list = holders.get(row.item_key) ?? [];
+      list.push({ name: row.holder, quantity });
+      holders.set(row.item_key, list);
+    }
+    for (const list of holders.values()) list.sort((a, b) => b.quantity - a.quantity || a.name.localeCompare(b.name, "fr"));
   }
 
   // Objets possédés d'abord ; un objet relevé par l'addon mais plus détenu compte comme non possédé.
   const owned = ownedRows
     .filter((row) => row.name !== null && (quantities.get(row.itemKey) ?? 0) > 0)
-    .map((row) => ({ itemKey: row.itemKey, name: row.name!, quality: row.quality, owned: quantities.get(row.itemKey)! }))
+    .map((row) => {
+      const list = holders.get(row.itemKey) ?? [];
+      return { itemKey: row.itemKey, name: row.name!, quality: row.quality, owned: quantities.get(row.itemKey)!, holders: list.slice(0, MAX_HOLDERS), holderCount: list.length };
+    })
     .sort((a, b) => matchRank(a.name, needle) - matchRank(b.name, needle) || b.owned - a.owned);
   const seen = new Set(owned.map((row) => row.itemKey.split(":")[0]));
   const items = [
     ...owned,
     ...catalogRows
       .filter((row) => !seen.has(String(row.itemId)))
-      .map((row) => ({ itemKey: String(row.itemId), name: row.name, quality: row.quality, owned: 0 }))
+      .map((row) => ({ itemKey: String(row.itemId), name: row.name, quality: row.quality, owned: 0, holders: [], holderCount: 0 }))
       .sort((a, b) => matchRank(a.name, needle) - matchRank(b.name, needle)),
   ].slice(0, MAX_ITEMS);
   const icons = await loadItemIcons(db, [...items.map((item) => item.itemKey), ...recipes.map((recipe) => recipe.itemKey)]);

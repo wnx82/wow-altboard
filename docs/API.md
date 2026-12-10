@@ -567,7 +567,8 @@ majuscules ignorés. Réponse `Cache-Control: private, no-store` :
 
 ```json
 {"characters":[{"id":6,"name":"…","realm":"…","class":"PALADIN","level":6}],
- "items":[{"itemKey":"2589","name":"Étoffe de lin","quality":1,"icon":"inv_fabric_linen_01","owned":550,"href":"/inventory?q=…"}],
+ "items":[{"itemKey":"2589","name":"Étoffe de lin","quality":1,"icon":"inv_fabric_linen_01","owned":550,
+   "holders":[{"name":"…","quantity":300},{"name":"<Ma guilde>","quantity":200}],"holderCount":5,"href":"/inventory?q=…"}],
  "recipes":[{"spellId":3275,"itemKey":"1251","name":"Bandage en lin","quality":1,"icon":"…","profession":"Secourisme",
    "crafters":[{"id":1,"name":"…","class":"MAGE"}],"crafterCount":1,"href":"/market/1251"}],
  "factions":[{"factionId":1090,"name":"Kirin Tor","characters":1,"best":5,"href":"/reputations?faction=Kirin%20Tor"}]}
@@ -575,6 +576,8 @@ majuscules ignorés. Réponse `Cache-Control: private, no-store` :
 
 6 personnages, 8 objets, 5 recettes et 4 factions au plus, rangés par pertinence (le nom commence par le texte, puis l'un
 de ses mots, puis ailleurs). Les objets possédés passent d'abord et mènent à la page Inventaires ;
+`holders` nomme leurs 3 plus gros détenteurs (un personnage, toutes places additionnées, ou une
+banque de guilde entre chevrons), `holderCount` les compte tous (`[]` et `0` pour un objet non possédé) ;
 les autres ne sont proposés que si l'hôtel des ventes les a déjà vus, et mènent à leur fiche de
 marché. Une recette est cherchée par le nom de l'objet fabriqué, parmi celles qu'au moins un
 personnage connaît ; elle nomme 4 fabricants au plus, du plus haut niveau au plus bas, et mène à

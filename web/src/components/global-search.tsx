@@ -122,8 +122,16 @@ export function GlobalSearch({ basePath }: { basePath: string }) {
       content: (
         <>
           <ItemThumb icon={item.icon} quality={item.quality} />
-          <span className="min-w-0 truncate font-medium" data-quality={item.quality ?? undefined}>
-            <span className={item.quality === null ? "" : "quality-text"}>{item.name}</span>
+          <span className="min-w-0">
+            <span className="block truncate font-medium" data-quality={item.quality ?? undefined}>
+              <span className={item.quality === null ? "" : "quality-text"}>{item.name}</span>
+            </span>
+            {item.holders.length > 0 && (
+              <span className="block truncate text-xs text-muted">
+                {item.holders.map((holder) => `${holder.name} ${formatInteger(holder.quantity)}`).join(", ")}
+                {item.holderCount > item.holders.length && ` et ${item.holderCount - item.holders.length} autre${item.holderCount - item.holders.length > 1 ? "s" : ""}`}
+              </span>
+            )}
           </span>
           <span className="ml-auto whitespace-nowrap text-xs text-faint">{item.owned > 0 ? `× ${formatInteger(item.owned)} · Inventaires` : "Marché"}</span>
         </>

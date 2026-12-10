@@ -25,7 +25,7 @@ import { CLASSIC_CLASSES } from "@/lib/wow/gear";
 import { itemIconUrl } from "@/lib/wow/icons";
 import { categoryIcon, ITEM_CATEGORIES } from "@/lib/wow/item-categories";
 import { InventoryFilters } from "./inventory-filters";
-import { BagWindows, ItemGrid, ItemTooltip, plural, type SlotContext } from "./inventory-windows";
+import { BagWindows, ItemGrid, ItemTooltip, plural, SearchHolders, type SlotContext } from "./inventory-windows";
 import { useItemTip, ValueEstimate } from "./item-slots";
 import { SectionNav } from "./section-nav";
 import { EmptyState, GameIcon } from "./ui";
@@ -300,6 +300,11 @@ export function InventoryBrowser({ data, now: nowIso, exportPath }: { data: Inve
         <p className="text-xs text-muted">
           Courrier, enchères en cours et banques de guilde s&apos;ajoutent avec l&apos;addon Baganator et l&apos;agent 0.8.0 ou plus récent.
         </p>
+      )}
+
+      {/* Une recherche répond aussi à « qui l'a ? » : chaque objet trouvé avec ses détenteurs. */}
+      {state.view === "items" && state.query.trim() !== "" && rows.length > 0 && (
+        <SearchHolders rows={rows} data={data} characters={characters} guilds={guilds} now={now} />
       )}
 
       {byCategory ? (

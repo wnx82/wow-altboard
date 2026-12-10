@@ -20,13 +20,17 @@ import {
 } from "@/lib/dashboard/inventory-view";
 import { itemHref } from "@/lib/economy/view";
 import { classKey, formatDateTime, formatInteger, formatRelative, QUALITY_LABELS } from "@/lib/wow/format";
-import { GameTooltip, ItemDetails, ItemSlot, itemName, TooltipPrice, ValueEstimate, type SlotEvents, type Tip } from "./item-slots";
+import { GameTooltip, ItemDetails, ItemSlot, ItemThumb, itemName, TooltipPrice, ValueEstimate, type SlotEvents, type Tip } from "./item-slots";
 import { ClassAvatar, Money } from "./ui";
 
 // Cases de la page Inventaires : grille des objets regroupés, bulle d'un objet et fenêtres sac par sac.
 
 /** Détenteurs listés dans la bulle d'un objet ; les suivants sont comptés. */
 const TOOLTIP_HOLDERS = 12;
+/** Objets listés sous une recherche, avec leurs détenteurs ; les suivants restent dans la grille. */
+const SEARCH_ROWS = 30;
+/** Détenteurs nommés par objet dans cette liste ; les suivants sont comptés. */
+const SEARCH_HOLDERS = 8;
 
 export const plural = (count: number, word: string) => `${formatInteger(count)} ${word}${count > 1 ? "s" : ""}`;
 
@@ -114,6 +118,103 @@ export function ItemTooltip({
         </p>
       )}
     </GameTooltip>
+  );
+}
+
+/**
+ * Réponse à une recherche : chaque objet trouvé avec ceux qui le gardent (personnage et endroit, ou
+ * banque de guilde et onglet), les plus gros détenteurs d'abord. Les filtres s'appliquent.
+ */
+export function SearchHolders({
+  rows,
+  data,
+  characters,
+  guilds,
+  now,
+}: {
+  rows: readonly ItemRow[];
+  data: InventoryData;
+  characters: Map<number, InventoryCharacter>;
+  guilds: Map<number, InventoryGuild>;
+  now: Date;
+}) {
+  const shown = rows.slice(0, SEARCH_ROWS);
+  const rest = rows.length - shown.length;
+  return (
+    <section className="panel p-3 sm:p-4" aria-labelledby="inventory-search-holders">
+      <h2 id="inventory-search-holders" className="bag-title text-base font-semibold">
+        Où se trouvent ces objets
+      </h2>
+      <ul className="mt-2 divide-y divide-line">
+        {shown.map((row) => {
+          const info = data.items[row.itemKey];
+          const holders = row.holdings.slice(0, SEARCH_HOLDERS);
+          const hidden = row.holdings.length - holders.length;
+          return (
+            <li key={row.itemKey} className="flex items-start gap-3 py-2">
+              <ItemThumb icon={info?.icon} quality={info?.quality} />
+              <div className="min-w-0 flex-1">
+                <p className="flex flex-wrap items-baseline gap-x-2">
+                  <span className="font-medium" data-quality={info?.quality ?? undefined}>
+                    <span className={info?.quality == null ? "" : "quality-text"}>{itemName(info, row.itemKey)}</span>
+                  </span>
+                  <span className="text-xs tabular-nums text-muted">× {formatInteger(row.total)}</span>
+                </p>
+                <ul className="mt-0.5 flex flex-wrap gap-x-4 gap-y-0.5 text-xs">
+                  {holders.map((holding) => (
+                    <SearchHolder key={holdingKey(holding)} holding={holding} characters={characters} guilds={guilds} now={now} />
+                  ))}
+                  {hidden > 0 && (
+                    <li className="text-faint">
+                      et {formatInteger(hidden)} autre{hidden > 1 ? "s" : ""}
+                    </li>
+                  )}
+                </ul>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      {rest > 0 && (
+        <p className="mt-2 text-xs text-faint">
+          {plural(rest, "autre objet")} dans la grille ci-dessous : précisez la recherche pour les voir ici.
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** Un détenteur dans la liste d'une recherche : lien vers le personnage, endroit et quantité. */
+function SearchHolder({
+  holding,
+  characters,
+  guilds,
+  now,
+}: {
+  holding: Holding;
+  characters: Map<number, InventoryCharacter>;
+  guilds: Map<number, InventoryGuild>;
+  now: Date;
+}) {
+  if (holding.kind === "guild") {
+    const guild = guilds.get(holding.guildId);
+    return (
+      <li>
+        <span className="text-[#40ff40]">&lt;{guild?.name ?? "Guilde"}&gt;</span> <span className="text-muted">· {tabLabel(guild, holding.tab)}</span>{" "}
+        <span className="font-semibold tabular-nums">{formatInteger(holding.quantity)}</span>
+      </li>
+    );
+  }
+  const character = characters.get(holding.characterId);
+  const note = holdingNote(holding.expiresAt, now);
+  return (
+    <li data-class={classKey(character?.class ?? null)}>
+      <Link href={`/characters/${holding.characterId}`} className="class-text hover:underline">
+        {character?.name ?? "?"}
+      </Link>{" "}
+      <span className="text-muted">· {PLACE_LABELS[holding.location]}</span> <span className="font-semibold tabular-nums">{formatInteger(holding.quantity)}</span>
+      {note && <span className={note.warn ? "text-danger" : "text-muted"}> · {note.text}</span>}
+    </li>
   );
 }
 

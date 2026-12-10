@@ -34,9 +34,26 @@ const dateFormat = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "lo
 /** Lien vers la fiche Wowhead (WoW Forever, en français) d'un objet, d'un PNJ, d'une quête… */
 const wowheadUrl = (link: BisLink) => `https://www.wowhead.com/forever/fr/${link.type}=${link.id}`;
 
+/** Boutons de la première demande : une vue chacun. */
+const ASK_LABELS: Record<BisView, { idle: string; pending: string }> = {
+  guide: { idle: "Voir le BiS niveau 60", pending: "Lecture du guide…" },
+  raid: { idle: "BiS de mes objets", pending: "Recherche dans vos objets…" },
+  feu: { idle: "Résistance au feu", pending: "Recherche dans vos objets…" },
+};
+
+/** Note la vue dans l'adresse sans créer d'étape dans l'historique ; la section la relit. */
+function writeView(view: BisView) {
+  const params = new URLSearchParams(window.location.search);
+  if (view === "guide") params.delete(VIEW_PARAM);
+  else params.set(VIEW_PARAM, view);
+  const search = params.toString() === "" ? "" : `?${params}`;
+  if (search !== window.location.search) window.history.replaceState(null, "", `${window.location.pathname}${search}${window.location.hash}`);
+}
+
 /**
- * Choix de la spécialisation et bouton : « Voir le BiS » la première fois, puis « Changer » et
- * « Actualiser ». Envoi sans remise à zéro du formulaire : la liste garderait sa valeur d'origine.
+ * Choix de la spécialisation et boutons : la première fois, un bouton par vue (guide, meilleurs de
+ * vos objets, résistance au feu) ; ensuite « Changer » et « Actualiser ». Envoi sans remise à zéro
+ * du formulaire : la liste garderait sa valeur d'origine.
  */
 export function BisRequestForm({
   action,
@@ -52,12 +69,20 @@ export function BisRequestForm({
   ready: boolean;
 }) {
   const [state, formAction, pending] = useActionState(action, {});
+  const [asked, setAsked] = useState<BisView>("guide");
   return (
     <form
       className="flex flex-wrap items-end gap-3"
       onSubmit={(event) => {
         event.preventDefault();
-        const data = new FormData(event.currentTarget, (event.nativeEvent as SubmitEvent).submitter);
+        const submitter = (event.nativeEvent as SubmitEvent).submitter;
+        const data = new FormData(event.currentTarget, submitter);
+        // Première demande : la vue du bouton s'ouvre dès que la section s'affiche.
+        if (!ready) {
+          const view = readView(submitter instanceof HTMLButtonElement ? (submitter.dataset.view ?? null) : null);
+          setAsked(view);
+          writeView(view);
+        }
         startTransition(() => formAction(data));
       }}
     >
@@ -72,9 +97,27 @@ export function BisRequestForm({
           ))}
         </select>
       </label>
-      <button className="button" data-variant="primary" type="submit" name="intent" value="show" disabled={pending}>
-        {pending ? "Lecture du guide…" : ready ? "Changer de spécialisation" : "Voir le BiS niveau 60"}
-      </button>
+      {ready ? (
+        <button className="button" data-variant="primary" type="submit" name="intent" value="show" disabled={pending}>
+          {pending ? "Lecture du guide…" : "Changer de spécialisation"}
+        </button>
+      ) : (
+        VIEWS.map((option) => (
+          <button
+            key={option.value}
+            className="button"
+            data-variant={option.value === "guide" ? "primary" : undefined}
+            type="submit"
+            name="intent"
+            value="show"
+            data-view={option.value}
+            title={option.hint}
+            disabled={pending}
+          >
+            {pending && asked === option.value ? ASK_LABELS[option.value].pending : ASK_LABELS[option.value].idle}
+          </button>
+        ))
+      )}
       {ready && (
         <button className="button" type="submit" name="intent" value="refresh" disabled={pending} title="Relit tout de suite le guide chez Wowhead">
           Actualiser depuis Wowhead
@@ -146,23 +189,28 @@ export function CharacterBis({
     <div className="space-y-4">
       <div className="panel space-y-4 p-4 sm:p-5">
         <BisRequestForm action={action} characterId={view.character.id} specs={specs} chosen={view.spec.key} ready />
-        <div className="segmented" role="radiogroup" aria-label="Vue">
-          {VIEWS.map((option) => (
-            <label key={option.value} className="segmented-option" title={option.hint}>
-              <input
-                type="radio"
-                className="sr-only"
-                name="bis-view"
-                value={option.value}
-                checked={shown === option.value}
-                onChange={() => {
-                  setShown(option.value);
-                  close();
-                }}
-              />
-              <span>{option.label}</span>
-            </label>
-          ))}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <span id="bis-view-label" className="text-xs font-medium text-muted">
+            Afficher
+          </span>
+          <div className="segmented" role="radiogroup" aria-labelledby="bis-view-label">
+            {VIEWS.map((option) => (
+              <label key={option.value} className="segmented-option" title={option.hint}>
+                <input
+                  type="radio"
+                  className="sr-only"
+                  name="bis-view"
+                  value={option.value}
+                  checked={shown === option.value}
+                  onChange={() => {
+                    setShown(option.value);
+                    close();
+                  }}
+                />
+                <span>{option.label}</span>
+              </label>
+            ))}
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2" hidden={shown !== "guide"}>
           <div className="segmented" role="radiogroup" aria-label="Contenu">

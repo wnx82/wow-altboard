@@ -222,6 +222,17 @@ describe("Baganator : courrier, enchères et banques de guilde", () => {
       sword.items.map((item) => [item.itemKey, item.owned, item.href]),
       [["15210:1017", 1, "/inventory?q=%C3%89p%C3%A9e%20large%20de%20l'ours"]],
     );
+    // Qui le garde : le personnage, toutes places confondues (ici le courrier).
+    assert.deepEqual(
+      sword.items.map((item) => [item.holders, item.holderCount]),
+      [[[{ name: "Élodie Brisefer", quantity: 1 }], 1]],
+    );
+    // Une banque de guilde est nommée entre chevrons.
+    const leather = await searchEverything(database.db, "2318");
+    assert.deepEqual(
+      leather.items.map((item) => [item.itemKey, item.holders.find((holder) => holder.name.startsWith("<"))]),
+      [["2318", { name: "<Ordre Fictif>", quantity: 25 }]],
+    );
 
     // Jamais possédé : trouvé seulement s'il a été vu à l'hôtel des ventes, et mène à sa fiche.
     const [{ accountId }] = await database.db.select({ accountId: t.wowAccounts.id }).from(t.wowAccounts).limit(1);
