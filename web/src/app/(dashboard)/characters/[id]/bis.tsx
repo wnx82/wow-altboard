@@ -3,7 +3,7 @@ import { BisRequestForm, CharacterBis } from "@/components/character-bis";
 import { SectionTitle } from "@/components/ui";
 import { getDatabase } from "@/db/client";
 import { describeError } from "@/lib/errors";
-import { requestBisAction } from "@/lib/wow/bis/actions";
+import { readOwnedStatsAction, requestBisAction } from "@/lib/wow/bis/actions";
 import { loadCharacterBis } from "@/lib/wow/bis/load";
 
 type BisCharacter = { id: number; name: string; class: string | null; faction: string | null };
@@ -44,11 +44,12 @@ async function BisContent({ character, now }: { character: BisCharacter; now: Da
         <p className="max-w-3xl text-sm text-muted">
           Choisissez la spécialisation de {character.name} : le site lit le guide « Best in Slot » de Wowhead pour WoW Forever (niveau 60) et le
           compare à ce qu&apos;il porte et à ce que vos personnages gardent dans leurs sacs, leurs banques, leur courrier et les banques de
-          guilde. Le guide est gardé ; « Actualiser » le relit.
+          guilde. Il cherche aussi le meilleur de vos objets d&apos;après leurs caractéristiques, bonus d&apos;ensemble compris, et le plus de
+          résistance au feu possible pour Onyxia. Le guide est gardé ; « Actualiser » le relit.
         </p>
         <BisRequestForm action={requestBisAction} characterId={character.id} specs={state.specs} chosen={state.chosen} ready={false} />
       </div>
     );
   }
-  return <CharacterBis view={state.view} specs={state.specs} action={requestBisAction} now={now.toISOString()} />;
+  return <CharacterBis view={state.view} specs={state.specs} action={requestBisAction} statsAction={readOwnedStatsAction} now={now.toISOString()} />;
 }

@@ -136,6 +136,15 @@ page du guide quand le bouton est pressé, puis la garde en base (`wowhead_guide
 | Contenu | seuls sont gardés : les identifiants d'objets, les rangs et les sources des tables, réduits à du texte (balises abandonnées, 240 caractères au plus), et les noms, qualités et icônes que la page cite (`lib/wow/bis/guide.ts`). Rien n'est exécuté : le texte du guide est lu comme une chaîne JSON, les noms comme du JSON. React affiche tout comme du texte, jamais comme du HTML |
 | Navigateur | n'appelle jamais Wowhead : les liens « ↗ » vers le guide et les sources ouvrent un nouvel onglet (`noopener noreferrer`) |
 
+Les vues « BiS de mes objets » et « Résistance au feu » lisent les caractéristiques des objets
+possédés dans leurs bulles Wowhead (section précédente, mêmes adresses, mêmes limites et même table
+`item_tooltips`). Après le guide, « Voir le BiS » en lit pendant 8 s au plus ; le bouton « Lire les
+caractéristiques » pendant 20 s au plus, les plus hauts niveaux d'objet d'abord, trois à la fois.
+Seuls les objets que les personnages possèdent et que la classe peut porter sont demandés ; une
+bulle déjà gardée (ou que Wowhead n'a pas) n'est pas redemandée. Ce bouton exige une session et
+compte 20 demandes par 10 minutes et par utilisateur. La page ne lit que les bulles gardées : son
+affichage n'appelle jamais Wowhead.
+
 ## Sondes vers les serveurs de jeu
 
 La page **Serveurs** fait ouvrir au serveur web des connexions TCP sortantes

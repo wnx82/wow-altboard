@@ -6,6 +6,7 @@ import { loadItemNames } from "@/lib/economy/item-names";
 import { type GearSpec, isGear } from "../gear";
 import { loadItemSpecs } from "../item-specs";
 import type { BisGuide, GearSlotId, RaidLoot } from "./guide";
+import { loadOwned, type OwnedData } from "./owned-load";
 import { baseItemId } from "./plan";
 import { type BisSpec, findSpec, guideUrl, ONYXIA_LOOT_KEY, specsForClass } from "./specs";
 import { isBisGuide, isRaidLoot, loadCharacterSpec, loadGuides } from "./store";
@@ -46,6 +47,8 @@ export type CharacterBisView = {
   items: Record<string, BisItem>;
   holders: Record<string, { name: string; classToken: string | null }>;
   guilds: Record<string, string>;
+  /** Équipement possédé avec ses caractéristiques, pour « BiS de mes objets » et la résistance au feu. */
+  owned: OwnedData;
 };
 
 export type CharacterBisState =
@@ -79,6 +82,7 @@ export async function loadCharacterBis(
 
   const planner = await loadGearPlanner(db, now);
   const plan = planGear(planner, { ...DEFAULT_PLANNER_STATE, target: String(character.id) }, now);
+  const owned = await loadOwned(db, planner, { id: character.id, class: character.class }, now);
   const reserve: CharacterBisView["reserve"] = {};
   const worn: CharacterBisView["worn"] = {};
   for (const slot of plan?.slots ?? []) {
@@ -120,6 +124,7 @@ export async function loadCharacterBis(
 
   const holderIds = new Set(holdings.flatMap((holding) => (holding.kind === "character" ? [holding.characterId] : [])));
   for (const picks of Object.values(reserve)) for (const pick of picks ?? []) if (pick.holding.kind === "character") holderIds.add(pick.holding.characterId);
+  for (const item of owned.items) if (item.holding?.kind === "character") holderIds.add(item.holding.characterId);
   const holders = Object.fromEntries(planner.characters.filter((entry) => holderIds.has(entry.id)).map((entry) => [String(entry.id), { name: entry.name, classToken: entry.class }]));
   const guilds = Object.fromEntries(planner.guilds.map((guild) => [String(guild.id), guild.name]));
 
@@ -139,6 +144,7 @@ export async function loadCharacterBis(
       items,
       holders,
       guilds,
+      owned,
     },
   };
 }

@@ -7,12 +7,17 @@ import * as t from "@/db/schema";
 import { countRows, openTestDatabase, type TestDatabase } from "@/db/testing";
 import { createAgentToken } from "@/lib/agent-tokens";
 import type { Fetch } from "@/lib/economy/item-names";
+import { loadGearPlanner } from "@/lib/dashboard/gear-planner-data";
 import { processSync } from "@/lib/sync/process";
 import type { SyncPayload } from "@/lib/sync/schema";
+import { tooltipUrl } from "../item-tooltips";
 import { loadCharacterBis } from "./load";
+import { planOwned } from "./owned";
+import { readOwnedTooltips } from "./owned-load";
 import { planBis } from "./plan";
 import { guideUrl, ONYXIA_LOOT_KEY } from "./specs";
 import { ensureGuides, FRESH_MS, loadCharacterSpec, loadGuides, REFRESH_PAUSE_MS, refreshGuide, saveCharacterSpec } from "./store";
+import { weightsOf } from "./weights";
 
 // Élodie Brisefer : mage de niveau 25 (Alliance) qui porte le Mantelet rose (5274) ; Bjørn Ångström,
 // démoniste de l'autre compte, garde l'objet 1191 dans ses sacs.
@@ -157,6 +162,39 @@ describe("BiS de la fiche d'un personnage", () => {
     assert.equal(view.holders[String(warlock.id)].name, "Bjørn Ångström");
     assert.equal(view.reserve.tete?.[0]?.itemKey, "1191", "meilleur en réserve, d'après la page Équipement");
     assert.equal(view.worn.epaules?.[0]?.name, "Mantelet rose");
+
+    // BiS de mes objets : aucune bulle lue, puis les deux objets décrits par Wowhead.
+    assert.equal(view.owned.unread, 2);
+    assert.deepEqual(view.owned.items, []);
+    assert.equal(view.owned.worn.epaules, "5274");
+    const tooltip = (lines: string) =>
+      JSON.stringify({ name: "x", quality: 2, icon: "inv", tooltip: `<table><tr><td><!--nstart--><b class="q2">Objet</b><!--nend--><br>${lines}</td></tr></table>`, spells: [] });
+    const tooltips: Record<string, string> = {
+      [tooltipUrl(5274, null)]: tooltip("+5 Intelligence"),
+      [tooltipUrl(1191, null)]: tooltip("+9 Intelligence<br>+10 à la résistance Feu"),
+    };
+    const read: string[] = [];
+    const fetchTooltip: Fetch = async (input) => {
+      read.push(String(input));
+      const body = tooltips[String(input)];
+      return body === undefined ? new Response("", { status: 404 }) : new Response(body, { status: 200, headers: { "content-type": "application/json" } });
+    };
+    const mageOnly = { id: mage.id, class: "MAGE" };
+    assert.deepEqual(await readOwnedTooltips(db, await loadGearPlanner(db, NOW), mageOnly, { now: NOW, budgetMs: 10_000, fetch: fetchTooltip }), { read: 2, left: 0 });
+    assert.deepEqual(await readOwnedTooltips(db, await loadGearPlanner(db, NOW), mageOnly, { now: NOW, budgetMs: 10_000, fetch: fetchTooltip }), { read: 0, left: 0 });
+    assert.equal(read.length, 2, "une bulle gardée n'est pas relue");
+    const described = await loadCharacterBis(db, mage, NOW);
+    assert.ok(described.state === "ready");
+    if (described.state !== "ready") return;
+    assert.equal(described.view.owned.unread, 0);
+    assert.deepEqual(described.view.owned.items.map((item) => [item.itemKey, item.stats.stats, item.worn, item.holding?.kind === "character" && item.holding.characterId]).sort(), [
+      ["1191", { int: 9, fireRes: 10 }, false, warlock.id],
+      ["5274", { int: 5 }, true, false],
+    ]);
+    const fire = planOwned({ items: described.view.owned.items, classToken: "MAGE", weights: weightsOf("mage/fire")!, mode: "feu", worn: described.view.owned.worn });
+    assert.equal(fire.best.picks.find((pick) => pick.place.id === "tete")?.item?.itemKey, "1191");
+    assert.equal(fire.best.picks.find((pick) => pick.place.id === "epaules")?.item?.itemKey, "5274");
+    assert.deepEqual([fire.best.fireRes, fire.worn.fireRes], [10, 0]);
 
     const plan = planBis({ ...view, guide: view.guide.data, specs: new Map(Object.entries(view.specs).map(([key, value]) => [Number(key), value])), content: "tous", now: NOW });
     const [head, shoulders] = plan.rows;

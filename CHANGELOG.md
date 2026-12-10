@@ -4,6 +4,36 @@ Deux versions, chacune en SemVer : le **site** (`web/package.json`) et l'**agent
 (`agent/Directory.Build.props`, étiquette `agent-vX.Y.Z` pour une release). Le pied de page du
 tableau de bord affiche les deux. Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## Site 0.49.0 — 2026-12-10
+
+Section BiS de la fiche d'un personnage : le meilleur équipement parmi vos objets, d'après leurs
+caractéristiques, et le plus de résistance au feu pour Onyxia. Bonus d'ensemble compris. Pas de
+migration.
+
+### Ajouté
+
+- Vues **BiS de mes objets** et **Résistance au feu** à côté du guide Wowhead (sélecteur « Vue »,
+  `?vue=raid` ou `?vue=feu` dans l'adresse). Elles cherchent parmi les objets de tous vos
+  personnages (sacs, banques, courrier, banques de guilde) ceux que la classe portera au niveau 60,
+  sans les objets liés à un autre personnage.
+- **BiS de mes objets** : chaque objet reçoit une valeur, ses caractéristiques (statistiques,
+  puissance des sorts, soins, critique, toucher, puissance d'attaque, mana toutes les 5 s, défense,
+  dégâts par seconde…) pondérées pour la spécialisation choisie (poids approchés pour les 26
+  spécialisations). Chaque emplacement prend le meilleur ; deux anneaux et deux bijoux différents
+  (un objet unique ne compte qu'une fois) ; une arme à deux mains face à une paire d'armes.
+- **Bonus d'ensemble** : pour chaque ensemble dont vous avez au moins deux pièces, les combinaisons
+  de pièces sont essayées et gardées quand le total, bonus compris, y gagne. Les ensembles du choix
+  sont listés avec leurs bonus actifs.
+- **Résistance au feu** : le plus de résistance au feu par emplacement, bonus d'ensemble compris
+  (« +8 à toutes les résistances »), puis la valeur pour la spécialisation ; un objet porté reste
+  quand rien n'apporte plus de résistance. Total comparé à celui des objets portés.
+- Tableau par emplacement : l'objet choisi et ses principales caractéristiques, où il est, ce que le
+  personnage porte et l'écart. Les effets déclenchés et « Utilise : » ne comptent pas (✱, détail au
+  survol).
+- Les caractéristiques viennent des bulles Wowhead (suffixes aléatoires compris, y compris pour les
+  objets portés). « Voir le BiS » lit celles qui manquent pendant 8 s après le guide ; le bouton
+  **Lire les caractéristiques** continue (20 s par clic, les plus hauts niveaux d'objet d'abord).
+
 ## Site 0.48.0 — 2026-12-10
 
 Fiche d'un personnage : le BiS niveau 60 de sa spécialisation, d'après les guides Wowhead pour

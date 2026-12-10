@@ -6,8 +6,10 @@ import * as z from "zod";
 import { getDatabase } from "@/db/client";
 import * as t from "@/db/schema";
 import { requireSession } from "@/lib/auth/session";
+import { loadGearPlanner } from "@/lib/dashboard/gear-planner-data";
 import { describeError } from "@/lib/errors";
 import { RateLimiter } from "@/lib/rate-limit";
+import { readOwnedTooltips } from "./owned-load";
 import { findSpec } from "./specs";
 import { ensureGuides, saveCharacterSpec } from "./store";
 
@@ -20,6 +22,12 @@ const id = z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 // Chaque demande lit au plus deux pages chez Wowhead ; une page gardée n'est pas relue avant sa pause.
 const BIS_LIMIT = { max: 20, windowMs: 10 * 60_000 };
 const bisLimiter = new RateLimiter();
+// Lecture des caractéristiques : au plus trois bulles à la fois, pendant le temps donné.
+const STATS_LIMIT = { max: 20, windowMs: 10 * 60_000 };
+const statsLimiter = new RateLimiter();
+/** Temps de lecture des caractéristiques après le guide, puis par clic sur « Lire les caractéristiques ». */
+const FIRST_BUDGET_MS = 8_000;
+const STATS_BUDGET_MS = 20_000;
 
 /**
  * Bouton « Voir le BiS » ou « Actualiser » de la fiche : retient la spécialisation, puis lit chez
@@ -41,10 +49,41 @@ export async function requestBisAction(_previous: BisFormState, formData: FormDa
   try {
     await saveCharacterSpec(db, characterId.data, spec.key, now);
     const result = await ensureGuides(db, spec.key, { now, force: formData.get("intent") === "refresh" });
+    // Puis les caractéristiques des objets possédés, tant que le temps le permet ; un échec n'efface pas le guide lu.
+    if (result.ok) {
+      await readOwnedTooltips(db, await loadGearPlanner(db, now), { id: characterId.data, class: spec.classToken }, { now, budgetMs: FIRST_BUDGET_MS }).catch((error: unknown) => {
+        console.error(JSON.stringify({ event: "bis.stats.failed", characterId: characterId.data, error: describeError(error) }));
+      });
+    }
     revalidatePath(`/characters/${characterId.data}`);
     return result.ok ? { saved: "BiS à jour." } : { error: result.error };
   } catch (error) {
     console.error(JSON.stringify({ event: "bis.request.failed", characterId: characterId.data, spec: spec.key, error: describeError(error) }));
     return { error: "Le BiS n'a pas pu être lu : réessayez dans un instant." };
+  }
+}
+
+/**
+ * Bouton « Lire les caractéristiques » : lit chez Wowhead les bulles des objets possédés qui
+ * manquent, les plus hauts niveaux d'objet d'abord, pendant au plus STATS_BUDGET_MS.
+ */
+export async function readOwnedStatsAction(_previous: BisFormState, formData: FormData): Promise<BisFormState> {
+  const session = await requireSession();
+  if (!statsLimiter.consume(`bis-stats:${session.userId}`, STATS_LIMIT)) return { error: "Trop de demandes. Réessayez dans quelques minutes." };
+  const characterId = id.safeParse(formData.get("characterId"));
+  if (!characterId.success) return { error: "Demande illisible." };
+  const db = getDatabase();
+  const [character] = await db.select({ class: t.characters.class }).from(t.characters).where(eq(t.characters.id, characterId.data));
+  if (!character?.class) return { error: "Personnage introuvable." };
+
+  const now = new Date();
+  try {
+    const result = await readOwnedTooltips(db, await loadGearPlanner(db, now), { id: characterId.data, class: character.class }, { now, budgetMs: STATS_BUDGET_MS });
+    revalidatePath(`/characters/${characterId.data}`);
+    if (result.read === 0 && result.left > 0) return { error: "Wowhead ne répond pas : réessayez dans quelques minutes." };
+    return { saved: result.left > 0 ? `${result.read} objets lus, ${result.left} restent : cliquez encore.` : "Caractéristiques à jour." };
+  } catch (error) {
+    console.error(JSON.stringify({ event: "bis.stats.failed", characterId: characterId.data, error: describeError(error) }));
+    return { error: "Les caractéristiques n'ont pas pu être lues : réessayez dans un instant." };
   }
 }

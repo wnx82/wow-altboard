@@ -3,12 +3,15 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { startTransition, useActionState, useEffect, useMemo, useState } from "react";
+import { slotLabel } from "@/lib/dashboard/gear-planner";
 import { PLACE_LABELS, type Holding } from "@/lib/dashboard/inventory-view";
 import type { BisFormState } from "@/lib/wow/bis/actions";
-import type { BisLink } from "@/lib/wow/bis/guide";
+import type { BisLink, GearSlotId } from "@/lib/wow/bis/guide";
 import type { BisItem, CharacterBisView, ReservePick, WornItem } from "@/lib/wow/bis/load";
 import { type BisEntry, type BisRow, type BisStatus, CONTENT_FILTERS, type ContentFilter, DEFAULT_CONTENT, planBis, readContent } from "@/lib/wow/bis/plan";
+import { OWNED_MODES, type OwnedBuild, type OwnedItem, type OwnedMode, type OwnedPick, planOwned, topStats } from "@/lib/wow/bis/owned";
 import { type BisSpec, ROLE_LABELS } from "@/lib/wow/bis/specs";
+import { weightsOf } from "@/lib/wow/bis/weights";
 import { classKey, formatRelative } from "@/lib/wow/format";
 import { GameTooltip, ItemDetails, ItemThumb, type SlotEvents, type Tip, TOOLTIP_ID, useItemTip } from "./item-slots";
 import { ScrollRegion } from "./scroll-region";
@@ -17,6 +20,15 @@ import { StatTile } from "./ui";
 type RequestAction = (previous: BisFormState, formData: FormData) => Promise<BisFormState>;
 
 const PARAM = "bis";
+const VIEW_PARAM = "vue";
+
+/** Vue de la section : le guide Wowhead, ou le meilleur de vos objets (caractéristiques ou résistance au feu). */
+type BisView = "guide" | OwnedMode;
+const VIEWS: readonly { value: BisView; label: string; hint: string }[] = [
+  { value: "guide", label: "Guide Wowhead", hint: "Le classement du guide Wowhead, comparé à ce que vous possédez" },
+  ...OWNED_MODES,
+];
+const readView = (value: string | null): BisView => (value === "raid" || value === "feu" ? value : "guide");
 const dateFormat = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric" });
 
 /** Lien vers la fiche Wowhead (WoW Forever, en français) d'un objet, d'un PNJ, d'une quête… */
@@ -79,10 +91,23 @@ export function BisRequestForm({
 type Context = { view: CharacterBisView; tip: Tip | null; events: SlotEvents };
 
 /** BiS niveau 60 d'un personnage : guide Wowhead de sa spécialisation, comparé à ce qu'il porte et à ce que vos personnages gardent. */
-export function CharacterBis({ view, specs, action, now: nowIso }: { view: CharacterBisView; specs: BisSpec[]; action: RequestAction; now: string }) {
+export function CharacterBis({
+  view,
+  specs,
+  action,
+  statsAction,
+  now: nowIso,
+}: {
+  view: CharacterBisView;
+  specs: BisSpec[];
+  action: RequestAction;
+  statsAction: RequestAction;
+  now: string;
+}) {
   const now = useMemo(() => new Date(nowIso), [nowIso]);
   const searchParams = useSearchParams();
   const [content, setContent] = useState<ContentFilter>(() => readContent(searchParams.get(PARAM)));
+  const [shown, setShown] = useState<BisView>(() => readView(searchParams.get(VIEW_PARAM)));
   const { tip, events, close } = useItemTip();
 
   // replaceState : un réglage ne crée pas d'étape dans l'historique.
@@ -90,9 +115,11 @@ export function CharacterBis({ view, specs, action, now: nowIso }: { view: Chara
     const params = new URLSearchParams(window.location.search);
     if (content === DEFAULT_CONTENT) params.delete(PARAM);
     else params.set(PARAM, content);
+    if (shown === "guide") params.delete(VIEW_PARAM);
+    else params.set(VIEW_PARAM, shown);
     const search = params.toString() === "" ? "" : `?${params}`;
     if (search !== window.location.search) window.history.replaceState(null, "", `${window.location.pathname}${search}${window.location.hash}`);
-  }, [content]);
+  }, [content, shown]);
 
   const plan = useMemo(
     () =>
@@ -111,13 +138,33 @@ export function CharacterBis({ view, specs, action, now: nowIso }: { view: Chara
   const guideHasOnyxia = view.guide.data.sections.some((section) => section.options.some((option) => option.content === "onyxia"));
   const hidden = plan.rows.reduce((sum, row) => sum + row.hidden, 0);
   const context: Context = { view, tip, events };
-  const tipItem = tip ? view.items[tip.itemKey] : undefined;
+  const ownedByKey = useMemo(() => new Map(view.owned.items.map((item) => [item.itemKey, item])), [view.owned.items]);
+  const tipOwned = tip ? ownedByKey.get(tip.itemKey) : undefined;
+  const tipItem: BisItem | undefined = tip ? (view.items[tip.itemKey] ?? (tipOwned && { name: tipOwned.name, quality: tipOwned.quality, icon: tipOwned.icon, gear: tipOwned.spec })) : undefined;
 
   return (
     <div className="space-y-4">
       <div className="panel space-y-4 p-4 sm:p-5">
         <BisRequestForm action={action} characterId={view.character.id} specs={specs} chosen={view.spec.key} ready />
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="segmented" role="radiogroup" aria-label="Vue">
+          {VIEWS.map((option) => (
+            <label key={option.value} className="segmented-option" title={option.hint}>
+              <input
+                type="radio"
+                className="sr-only"
+                name="bis-view"
+                value={option.value}
+                checked={shown === option.value}
+                onChange={() => {
+                  setShown(option.value);
+                  close();
+                }}
+              />
+              <span>{option.label}</span>
+            </label>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2" hidden={shown !== "guide"}>
           <div className="segmented" role="radiogroup" aria-label="Contenu">
             {CONTENT_FILTERS.map((filter) => (
               <label key={filter.value} className="segmented-option" title={filter.hint}>
@@ -146,6 +193,8 @@ export function CharacterBis({ view, specs, action, now: nowIso }: { view: Chara
         </div>
       </div>
 
+      {shown === "guide" ? (
+        <>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTile label="BiS portés" value={`${plan.counts.equipped} / ${plan.counts.picks}`} tone={plan.counts.equipped === plan.counts.picks ? "ok" : undefined} />
         <StatTile label="Dans ses sacs ou sa banque" value={plan.counts.held} hint="à équiper" />
@@ -182,6 +231,10 @@ export function CharacterBis({ view, specs, action, now: nowIso }: { view: Chara
         {!guideHasOnyxia && content !== "sans-raid" && " Ce guide ne classe encore aucun objet d'Onyxia : le butin du repaire est listé à part sous chaque emplacement, à comparer."}
         {hidden > 0 && ` ${hidden} objet${hidden > 1 ? "s" : ""} de raid masqué${hidden > 1 ? "s" : ""} par le choix du contenu.`}
       </p>
+        </>
+      ) : (
+        <OwnedBis mode={shown} context={context} statsAction={statsAction} />
+      )}
 
       {tip && (
         <GameTooltip tip={tip} title={tipItem?.name ?? `Objet n° ${tip.itemKey}`} quality={tipItem?.quality} onClose={close}>
@@ -374,5 +427,232 @@ function Reserve({ picks, context }: { picks: ReservePick[]; context: Context })
         </li>
       ))}
     </ul>
+  );
+}
+
+const integer = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 });
+const signed = (value: number) => (Math.round(value) > 0 ? `+${integer.format(value)}` : Math.round(value) === 0 ? "=" : integer.format(value));
+
+/** Places dont l'objet choisi n'est pas déjà porté ; deux anneaux ou deux bijoux portés dans l'autre ordre comptent comme portés. */
+function changedPlaces(best: OwnedBuild, worn: Readonly<Record<string, string>>): Set<string> {
+  const changed = new Set<string>();
+  const bySlot = new Map<string, OwnedPick[]>();
+  for (const pick of best.picks) bySlot.set(pick.place.slot.id, [...(bySlot.get(pick.place.slot.id) ?? []), pick]);
+  for (const picks of bySlot.values()) {
+    const wornKeys = picks.map((pick) => worn[pick.place.id]).filter((key): key is string => key !== undefined);
+    for (const pick of picks) {
+      if (!pick.item) continue;
+      const index = wornKeys.indexOf(pick.item.itemKey);
+      if (index === -1) changed.add(pick.place.id);
+      else wornKeys.splice(index, 1);
+    }
+  }
+  return changed;
+}
+
+/**
+ * Meilleur équipement parmi vos objets, au niveau 60 : selon les caractéristiques pondérées par la
+ * spécialisation (« raid »), ou avec le plus de résistance au feu (« feu »). Bonus d'ensemble compris.
+ */
+function OwnedBis({ mode, context, statsAction }: { mode: OwnedMode; context: Context; statsAction: RequestAction }) {
+  const { view } = context;
+  const weights = weightsOf(view.spec.key);
+  const plan = useMemo(
+    () => (weights ? planOwned({ items: view.owned.items, classToken: view.character.classToken, weights, mode, worn: view.owned.worn }) : null),
+    [view.owned, view.character.classToken, weights, mode],
+  );
+  if (!plan || !weights) return <p className="panel p-5 text-sm text-muted">Pas de poids de caractéristiques pour cette spécialisation.</p>;
+  const changed = changedPlaces(plan.best, view.owned.worn);
+  const gain = plan.worn.total > 0 ? Math.round(((plan.best.total - plan.worn.total) / plan.worn.total) * 100) : null;
+  const activeBonuses = plan.best.sets.reduce((sum, set) => sum + set.bonuses.filter((bonus) => bonus.active).length, 0);
+  const fire = mode === "feu";
+
+  return (
+    <>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {fire ? (
+          <StatTile
+            label="Résistance au feu"
+            value={integer.format(plan.best.fireRes)}
+            hint={`porté : ${integer.format(plan.worn.fireRes)} (objets seuls)`}
+            tone={plan.best.fireRes > plan.worn.fireRes ? "ok" : undefined}
+          />
+        ) : (
+          <StatTile
+            label={`Valeur ${view.spec.label}`}
+            value={integer.format(plan.best.total)}
+            hint={`porté : ${integer.format(plan.worn.total)}${gain !== null && gain > 0 ? ` · +${gain} %` : ""}`}
+            tone={gain !== null && gain > 0 ? "ok" : undefined}
+          />
+        )}
+        <StatTile label="Objets à changer" value={changed.size} hint="sur ce qu'il porte" tone={changed.size === 0 ? "ok" : undefined} />
+        <StatTile label="Bonus d'ensemble" value={activeBonuses} hint={activeBonuses > 0 ? "actifs dans ce choix" : "aucun"} />
+        <StatTile
+          label="Sans caractéristiques"
+          value={view.owned.unread}
+          hint={view.owned.unread > 0 ? "pas encore comptés" : "tout est lu"}
+          tone={view.owned.unread > 0 ? "warn" : "ok"}
+        />
+      </div>
+
+      {view.owned.unread > 0 && <ReadStatsForm action={statsAction} characterId={view.character.id} unread={view.owned.unread} />}
+
+      <ScrollRegion className="panel overflow-x-auto" label={fire ? "Résistance au feu par emplacement" : "Meilleur de vos objets par emplacement"}>
+        <table className="data-table bis-table min-w-[900px]">
+          <caption className="sr-only">{fire ? "Résistance au feu avec vos objets" : `Meilleur de vos objets, ${view.spec.label}`}</caption>
+          <thead>
+            <tr>
+              <th scope="col">Emplacement</th>
+              <th scope="col">{fire ? "Plus de résistance au feu" : "Meilleur possédé"}</th>
+              <th scope="col">Où</th>
+              <th scope="col">Porté</th>
+              <th scope="col" className="text-right">
+                {fire ? "Feu" : "Écart"}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {plan.best.picks.map((pick, index) => (
+              <OwnedRow key={pick.place.id} pick={pick} worn={plan.worn.picks[index]} changed={changed.has(pick.place.id)} mode={mode} context={context} />
+            ))}
+          </tbody>
+        </table>
+      </ScrollRegion>
+
+      {plan.best.sets.length > 0 && (
+        <div className="panel space-y-3 p-4 sm:p-5">
+          <p className="eyebrow">Ensembles dans ce choix</p>
+          <ul className="grid gap-3 sm:grid-cols-2">
+            {plan.best.sets.map((set) => (
+              <li key={set.name}>
+                <p className="text-sm font-semibold text-gold">
+                  {set.name} <span className="font-normal text-muted">({set.have}/{set.size})</span>
+                </p>
+                <ul className="mt-1 space-y-0.5 text-xs">
+                  {set.bonuses.map((bonus) => (
+                    <li key={bonus.count} className={bonus.active ? "text-ok" : "text-faint"}>
+                      ({bonus.count}) {bonus.text}
+                      {bonus.active && !bonus.scored && <span className="text-faint"> · non chiffré</span>}
+                      {bonus.active && bonus.scored && bonus.value === 0 && mode === "raid" && <span className="text-faint"> · sans valeur pour {view.spec.label}</span>}
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <p className="text-xs leading-relaxed text-faint">
+        {fire
+          ? "Le plus de résistance au feu emplacement par emplacement, bonus d'ensemble compris (« +8 à toutes les résistances »), puis la valeur pour la spécialisation à égalité. Sans les buffs, la race ni les talents ; un emplacement sans objet de résistance garde le meilleur objet pour la spécialisation."
+          : `Valeur : les caractéristiques lues dans les bulles Wowhead, pondérées pour ${view.spec.label} (poids approchés de la communauté), bonus d'ensemble compris. Les effets déclenchés et « Utilise : » ne comptent pas (✱). Ni plafond de toucher ni enchantements : le classement oriente, il ne remplace pas une simulation.`}{" "}
+        Objets de tous vos personnages, banques de guilde comprises ; un objet lié à un autre personnage est écarté.
+      </p>
+    </>
+  );
+}
+
+function OwnedRow({ pick, worn, changed, mode, context }: { pick: OwnedPick; worn: OwnedPick | undefined; changed: boolean; mode: OwnedMode; context: Context }) {
+  const { view } = context;
+  const { place, item } = pick;
+  const weights = weightsOf(view.spec.key) ?? {};
+  const label = `${slotLabel(place.slot, view.character.classToken)}${place.slot.count > 1 ? ` ${place.index + 1}` : ""}`;
+  const fallback = (view.worn[place.slot.id as GearSlotId] ?? [])[place.index];
+  const wornName = worn?.item?.name ?? fallback?.name ?? null;
+  const fire = mode === "feu";
+  const difference = fire ? (item?.stats.stats.fireRes ?? 0) - (worn?.item?.stats.stats.fireRes ?? 0) : pick.value - (worn?.value ?? 0);
+  return (
+    <tr data-done={(item !== null && !changed) || undefined}>
+      <th scope="row" className="w-32 align-top font-semibold">
+        {label}
+      </th>
+      <td className="align-top">
+        {item ? <OwnedLine item={item} slotId={`owned:${place.id}`} weights={weights} fire={fire} context={context} /> : <span className="text-xs text-faint">rien de possédé</span>}
+      </td>
+      <td className="align-top text-xs">
+        {!item ? null : !changed ? (
+          <span className="badge" data-tone="ok">
+            Porté
+          </span>
+        ) : item.holding ? (
+          <HolderText holding={item.holding} context={context} />
+        ) : (
+          <span className="text-muted">porté à l&apos;autre place</span>
+        )}
+      </td>
+      <td className="align-top text-xs">
+        {wornName ? (
+          <span className="quality-text" data-quality={worn?.item?.quality ?? fallback?.quality ?? undefined}>
+            {wornName}
+          </span>
+        ) : (
+          <span className="text-faint">rien</span>
+        )}
+        {fallback && !worn?.item && <span className="block text-faint">sans caractéristiques</span>}
+      </td>
+      <td className="align-top text-right text-xs tabular-nums">
+        {fire && <span className="text-text">{item?.stats.stats.fireRes ?? 0}</span>}
+        {item && changed && !(fire && difference === 0) && (
+          <span className="gear-delta ml-1.5" data-tone={difference > 0 ? "up" : difference < 0 ? "down" : "same"}>
+            {signed(difference)}
+          </span>
+        )}
+      </td>
+    </tr>
+  );
+}
+
+function OwnedLine({ item, slotId, weights, fire, context }: { item: OwnedItem; slotId: string; weights: NonNullable<ReturnType<typeof weightsOf>>; fire: boolean; context: Context }) {
+  const stats = topStats(item.stats.stats, fire ? { ...weights, fireRes: 1000 } : weights);
+  return (
+    <div className="flex items-start gap-2">
+      <ItemThumb icon={item.icon} quality={item.quality} />
+      <div className="min-w-0 flex-1">
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+          <button
+            type="button"
+            className="quality-text text-left text-sm font-semibold hover:underline"
+            data-quality={item.quality ?? undefined}
+            aria-describedby={context.tip?.slotId === slotId ? TOOLTIP_ID : undefined}
+            {...context.events(slotId, item.itemKey)}
+          >
+            {item.name ?? `Objet n° ${item.itemKey}`}
+          </button>
+          {item.stats.set && (
+            <span className="badge" data-tone="gold">
+              {item.stats.set.name}
+            </span>
+          )}
+          {item.stats.unscored.length > 0 && (
+            <span className="text-xs text-faint" title={item.stats.unscored.join("\n")}>
+              ✱
+            </span>
+          )}
+        </p>
+        {stats.length > 0 && <p className="truncate text-xs text-muted">{stats.join(" · ")}</p>}
+      </div>
+    </div>
+  );
+}
+
+/** Bouton « Lire les caractéristiques » : les bulles Wowhead des objets possédés pas encore lues. */
+function ReadStatsForm({ action, characterId, unread }: { action: RequestAction; characterId: number; unread: number }) {
+  const [state, formAction, pending] = useActionState(action, {});
+  return (
+    <form action={formAction} className="panel flex flex-wrap items-center gap-3 p-4">
+      <input type="hidden" name="characterId" value={characterId} />
+      <p className="max-w-2xl flex-1 text-sm text-muted">
+        {unread} objet{unread > 1 ? "s" : ""} possédé{unread > 1 ? "s" : ""} n&apos;{unread > 1 ? "ont" : "a"} pas encore {unread > 1 ? "leurs" : "ses"} caractéristiques : le site les lit chez
+        Wowhead, les plus hauts niveaux d&apos;objet d&apos;abord, une vingtaine de secondes par clic.
+      </p>
+      <button className="button" data-variant="primary" type="submit" disabled={pending}>
+        {pending ? "Lecture…" : "Lire les caractéristiques"}
+      </button>
+      <span className="text-sm" role="status">
+        {state.error && <span className="text-danger">{state.error}</span>}
+        {state.saved && !pending && <span className="text-ok">{state.saved}</span>}
+      </span>
+    </form>
   );
 }

@@ -178,3 +178,24 @@ export async function getEnchantText(db: Database, itemId: number, enchantId: nu
   const tooltip = await getItemTooltip(db, equippedItemKey(itemId, enchantId), options);
   return tooltip.status === "ok" ? enchantText(tooltip.lines) : null;
 }
+
+/**
+ * Bulles déjà gardées de plusieurs objets, sans appel à Wowhead, sous la clé d'objet demandée
+ * (« 1234 », « 1234:567 »), quel que soit leur âge : les lignes, ou null quand Wowhead n'a pas
+ * l'objet. Une clé absente du résultat n'a jamais été lue.
+ */
+export async function storedTooltips(db: Database, itemKeys: readonly string[]): Promise<Map<string, TooltipLine[] | null>> {
+  const byKey = new Map<string, string[]>();
+  for (const itemKey of itemKeys) {
+    const target = tooltipKey(itemKey);
+    if (target) byKey.set(target.key, [...(byKey.get(target.key) ?? []), itemKey]);
+  }
+  const found = new Map<string, TooltipLine[] | null>();
+  if (byKey.size === 0) return found;
+  const rows = await db
+    .select({ itemKey: t.itemTooltips.itemKey, status: t.itemTooltips.status, lines: t.itemTooltips.lines })
+    .from(t.itemTooltips)
+    .where(sql`${t.itemTooltips.itemKey} = any(string_to_array(${[...byKey.keys()].join(",")}, ','))`);
+  for (const row of rows) for (const itemKey of byKey.get(row.itemKey) ?? []) found.set(itemKey, row.status === "ok" ? row.lines : null);
+  return found;
+}

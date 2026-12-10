@@ -184,7 +184,7 @@ const isExpired = (holding: Holding, now: Date) =>
   holding.kind === "character" && holding.expiresAt !== null && new Date(holding.expiresAt).getTime() <= now.getTime();
 
 /** Une arme de main gauche, ou à une main tenue en main gauche, demande l'ambidextrie. */
-function fitsSlot(spec: GearSpec, slot: PlannerSlot, target: PlannerTarget): boolean {
+export function fitsSlot(spec: GearSpec, slot: PlannerSlot, target: PlannerTarget): boolean {
   if (!slot.types.includes(spec.inventoryType)) return false;
   const offHand = spec.inventoryType === OFF_HAND_WEAPON || (slot.id === "main-gauche" && spec.inventoryType === ONE_HAND_WEAPON);
   if (offHand) return target.level >= (DUAL_WIELD[target.classToken] ?? Number.POSITIVE_INFINITY);
@@ -241,41 +241,8 @@ export const OTHERS_SHOWN = 4;
 export function planGear(data: GearPlannerData, state: PlannerState, now: Date): GearPlan | null {
   const target = plannerTarget(state, data.characters);
   if (!target) return null;
-  const classOf = new Map(data.characters.map((character) => [character.id, character.class]));
   const own = preferredArmor(target.classToken, target.level);
-
-  // Exemplaires disponibles de chaque équipement que la cible peut porter.
-  const byItem = new Map<string, Candidate>();
-  const usable = new Map<string, boolean>();
-  const add = (holding: Holding) => {
-    if (!state.places.includes(holdingPlace(holding)) || isExpired(holding, now)) return;
-    const info = data.items[holding.itemKey];
-    const spec = info?.gear;
-    if (!spec) return;
-    let ok = usable.get(holding.itemKey);
-    if (ok === undefined) {
-      ok = canUse(spec, target.classToken, target.level) && (!state.ownArmor || !isBodyArmor(spec) || spec.subclass === own);
-      usable.set(holding.itemKey, ok);
-    }
-    if (!ok) return;
-    const bound = boundToHolder(spec);
-    if (bound) {
-      if (holding.kind !== "character") return;
-      if (target.character ? holding.characterId !== target.character.id : classOf.get(holding.characterId) !== target.classToken) return;
-    }
-    let candidate = byItem.get(holding.itemKey);
-    if (!candidate) {
-      candidate = { itemKey: holding.itemKey, name: info.name, quality: info.quality, icon: info.icon, spec, holdings: [], bound };
-      byItem.set(holding.itemKey, candidate);
-    }
-    candidate.holdings.push(holding);
-  };
-  for (const entry of data.entries) add({ kind: "character", ...entry });
-  for (const guild of data.guilds) for (const tab of guild.tabs) for (const item of tab.items) add({ kind: "guild", itemKey: item.itemKey, guildId: guild.id, tab: tab.index, quantity: item.quantity });
-
-  const mine = target.character?.id;
-  const holdingRank = (holding: Holding) => (holding.kind === "character" && holding.characterId === mine ? -1 : PLACES.indexOf(holdingPlace(holding)));
-  for (const candidate of byItem.values()) candidate.holdings.sort((a, b) => holdingRank(a) - holdingRank(b) || b.quantity - a.quantity);
+  const byItem = collectCandidates(data, target, state, now);
 
   const compare = compareCandidates(target);
   const worn = target.character ? (data.equipment[String(target.character.id)] ?? []) : [];
@@ -313,6 +280,53 @@ export function planGear(data: GearPlannerData, state: PlannerState, now: Date):
     return { slot, label: slotLabel(slot, target.classToken), equipped, picks, others };
   });
   return { target, slots, upgrades, found };
+}
+
+/**
+ * Exemplaires disponibles de chaque équipement que la cible peut porter, ceux du personnage choisi
+ * d'abord. Un objet lié quand ramassé ne compte que chez le personnage choisi, ou, pour une classe,
+ * chez un personnage de cette classe. Les courriers et ventes échus sont écartés.
+ */
+export function collectCandidates(
+  data: Pick<GearPlannerData, "characters" | "entries" | "guilds" | "items">,
+  target: PlannerTarget,
+  state: Pick<PlannerState, "places" | "ownArmor">,
+  now: Date,
+): Map<string, Candidate> {
+  const classOf = new Map(data.characters.map((character) => [character.id, character.class]));
+  const own = preferredArmor(target.classToken, target.level);
+  const byItem = new Map<string, Candidate>();
+  const usable = new Map<string, boolean>();
+  const add = (holding: Holding) => {
+    if (!state.places.includes(holdingPlace(holding)) || isExpired(holding, now)) return;
+    const info = data.items[holding.itemKey];
+    const spec = info?.gear;
+    if (!spec) return;
+    let ok = usable.get(holding.itemKey);
+    if (ok === undefined) {
+      ok = canUse(spec, target.classToken, target.level) && (!state.ownArmor || !isBodyArmor(spec) || spec.subclass === own);
+      usable.set(holding.itemKey, ok);
+    }
+    if (!ok) return;
+    const bound = boundToHolder(spec);
+    if (bound) {
+      if (holding.kind !== "character") return;
+      if (target.character ? holding.characterId !== target.character.id : classOf.get(holding.characterId) !== target.classToken) return;
+    }
+    let candidate = byItem.get(holding.itemKey);
+    if (!candidate) {
+      candidate = { itemKey: holding.itemKey, name: info.name, quality: info.quality, icon: info.icon, spec, holdings: [], bound };
+      byItem.set(holding.itemKey, candidate);
+    }
+    candidate.holdings.push(holding);
+  };
+  for (const entry of data.entries) add({ kind: "character", ...entry });
+  for (const guild of data.guilds) for (const tab of guild.tabs) for (const item of tab.items) add({ kind: "guild", itemKey: item.itemKey, guildId: guild.id, tab: tab.index, quantity: item.quantity });
+
+  const mine = target.character?.id;
+  const holdingRank = (holding: Holding) => (holding.kind === "character" && holding.characterId === mine ? -1 : PLACES.indexOf(holdingPlace(holding)));
+  for (const candidate of byItem.values()) candidate.holdings.sort((a, b) => holdingRank(a) - holdingRank(b) || b.quantity - a.quantity);
+  return byItem;
 }
 
 /** Données réduites à l'équipement : seuls les objets décrits comme armure ou arme restent. */
