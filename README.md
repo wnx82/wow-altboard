@@ -7,7 +7,9 @@ Les prix de l'hôtel des ventes (addon **Auctionator**) et les recettes connues 
 opportunités ([ECONOMY-ENGINE](docs/ECONOMY-ENGINE.md)). L'addon **Baganator** ajoute le courrier,
 les ventes en cours et les banques de guilde : la page Inventaires montre tout ce que possèdent les
 personnages, rangé par catégorie, et la page Équipement y cherche le meilleur équipement pour une
-classe à un niveau. La bulle d'un objet donne ses caractéristiques comme Wowhead (WoW Forever).
+classe à un niveau. La fiche d'un personnage le compare au BiS niveau 60 du guide Wowhead de sa
+spécialisation, avec ou sans le repaire d'Onyxia. La bulle d'un objet donne ses caractéristiques
+comme Wowhead (WoW Forever).
 
 En production : **https://wow.ekreativ.be**
 

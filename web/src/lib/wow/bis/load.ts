@@ -1,0 +1,144 @@
+import type { Database } from "@/db/client";
+import { loadGearPlanner } from "@/lib/dashboard/gear-planner-data";
+import { DEFAULT_PLANNER_STATE, type EquippedItem, planGear } from "@/lib/dashboard/gear-planner";
+import type { Holding } from "@/lib/dashboard/inventory-view";
+import { loadItemNames } from "@/lib/economy/item-names";
+import { type GearSpec, isGear } from "../gear";
+import { loadItemSpecs } from "../item-specs";
+import type { BisGuide, GearSlotId, RaidLoot } from "./guide";
+import { baseItemId } from "./plan";
+import { type BisSpec, findSpec, guideUrl, ONYXIA_LOOT_KEY, specsForClass } from "./specs";
+import { isBisGuide, isRaidLoot, loadCharacterSpec, loadGuides } from "./store";
+
+// Données de la section BiS de la fiche d'un personnage. Le calcul (planBis) se fait dans le
+// navigateur, pour changer de contenu sans recharger : seuls les objets que le guide et le butin
+// d'Onyxia citent sont envoyés, avec leurs exemplaires chez tous les personnages.
+
+/** Nom (français quand le site le connaît, sinon celui de Wowhead), qualité, icône et caractéristiques d'un objet. */
+export type BisItem = { name: string | null; quality: number | null; icon: string | null; gear?: GearSpec };
+
+/** Meilleur objet en réserve pour un emplacement, d'après la page Équipement (niveau d'objet). */
+export type ReservePick = {
+  itemKey: string;
+  name: string | null;
+  quality: number | null;
+  icon: string | null;
+  gear: GearSpec;
+  holding: Holding;
+  /** Écart de niveau d'objet avec l'objet porté ; null si l'un des deux est inconnu. */
+  delta: number | null;
+  bound: boolean;
+};
+
+export type WornItem = Pick<EquippedItem, "itemId" | "name" | "quality" | "itemLevel">;
+
+export type CharacterBisView = {
+  character: { id: number; classToken: string; faction: string | null };
+  spec: BisSpec;
+  guide: { title: string | null; url: string; modifiedAt: string | null; fetchedAt: string; data: BisGuide };
+  loot: RaidLoot | null;
+  holdings: Holding[];
+  /** Caractéristiques des objets cités, sous leur identifiant. */
+  specs: Record<string, GearSpec>;
+  equipped: number[];
+  worn: Partial<Record<GearSlotId, WornItem[]>>;
+  reserve: Partial<Record<GearSlotId, ReservePick[]>>;
+  items: Record<string, BisItem>;
+  holders: Record<string, { name: string; classToken: string | null }>;
+  guilds: Record<string, string>;
+};
+
+export type CharacterBisState =
+  /** Classe sans guide chez Wowhead (ou inconnue). */
+  | { state: "unsupported" }
+  /** BiS jamais demandé, ou guide jamais lu : le bouton. */
+  | { state: "ask"; specs: BisSpec[]; chosen: string | null }
+  | { state: "ready"; specs: BisSpec[]; view: CharacterBisView };
+
+export async function loadCharacterBis(
+  db: Database,
+  character: { id: number; class: string | null; faction: string | null },
+  now: Date,
+): Promise<CharacterBisState> {
+  const specs = specsForClass(character.class);
+  if (specs.length === 0 || character.class === null) return { state: "unsupported" };
+  const chosen = await loadCharacterSpec(db, character.id);
+  const spec = findSpec(chosen);
+  if (!spec || spec.classToken !== character.class) return { state: "ask", specs, chosen: null };
+  const guides = await loadGuides(db, [spec.key, ONYXIA_LOOT_KEY]);
+  const stored = guides.get(spec.key);
+  if (!stored || !isBisGuide(stored.data)) return { state: "ask", specs, chosen: spec.key };
+  const guide = stored.data;
+  const lootRow = guides.get(ONYXIA_LOOT_KEY);
+  const loot = lootRow && isRaidLoot(lootRow.data) ? lootRow.data : null;
+
+  // Objets cités : ceux du guide, puis le butin d'Onyxia.
+  const cited = new Set<number>();
+  for (const section of guide.sections) for (const option of section.options) for (const variant of option.variants) cited.add(variant.itemId);
+  for (const itemId of loot?.itemIds ?? []) cited.add(itemId);
+
+  const planner = await loadGearPlanner(db, now);
+  const plan = planGear(planner, { ...DEFAULT_PLANNER_STATE, target: String(character.id) }, now);
+  const reserve: CharacterBisView["reserve"] = {};
+  const worn: CharacterBisView["worn"] = {};
+  for (const slot of plan?.slots ?? []) {
+    const id = slot.slot.id as GearSlotId;
+    worn[id] = slot.equipped.map((item) => ({ itemId: item.itemId, name: item.name, quality: item.quality, itemLevel: item.itemLevel }));
+    reserve[id] = slot.picks.map((pick) => ({
+      itemKey: pick.itemKey,
+      name: pick.name,
+      quality: pick.quality,
+      icon: pick.icon,
+      gear: pick.spec,
+      holding: pick.holdings[0],
+      delta: pick.delta,
+      bound: pick.bound,
+    }));
+  }
+
+  // Exemplaires des objets cités, chez tous les personnages et dans les banques de guilde.
+  const holdings: Holding[] = [];
+  for (const entry of planner.entries) if (cited.has(baseItemId(entry.itemKey) ?? 0)) holdings.push({ kind: "character", ...entry });
+  for (const guild of planner.guilds) {
+    for (const tab of guild.tabs) {
+      for (const item of tab.items) if (cited.has(baseItemId(item.itemKey) ?? 0)) holdings.push({ kind: "guild", itemKey: item.itemKey, guildId: guild.id, tab: tab.index, quantity: item.quantity });
+    }
+  }
+
+  const keys = [...cited].map(String);
+  const [names, itemSpecs] = await Promise.all([loadItemNames(db, keys), loadItemSpecs(db, keys)]);
+  const specsById: Record<string, GearSpec> = {};
+  const items: Record<string, BisItem> = {};
+  for (const key of keys) {
+    const spec = itemSpecs.get(key);
+    const gear = isGear(spec) ? spec : undefined;
+    if (gear) specsById[key] = gear;
+    const own = names.get(key);
+    const fallback = guide.items[key] ?? loot?.items[key];
+    items[key] = { name: own?.name ?? fallback?.name ?? null, quality: own?.quality ?? fallback?.quality ?? null, icon: own?.icon ?? fallback?.icon ?? null, ...(gear ? { gear } : {}) };
+  }
+
+  const holderIds = new Set(holdings.flatMap((holding) => (holding.kind === "character" ? [holding.characterId] : [])));
+  for (const picks of Object.values(reserve)) for (const pick of picks ?? []) if (pick.holding.kind === "character") holderIds.add(pick.holding.characterId);
+  const holders = Object.fromEntries(planner.characters.filter((entry) => holderIds.has(entry.id)).map((entry) => [String(entry.id), { name: entry.name, classToken: entry.class }]));
+  const guilds = Object.fromEntries(planner.guilds.map((guild) => [String(guild.id), guild.name]));
+
+  return {
+    state: "ready",
+    specs,
+    view: {
+      character: { id: character.id, classToken: character.class, faction: character.faction },
+      spec,
+      guide: { title: stored.title, url: guideUrl(spec.key), modifiedAt: stored.modifiedAt?.toISOString() ?? null, fetchedAt: stored.fetchedAt.toISOString(), data: guide },
+      loot,
+      holdings,
+      specs: specsById,
+      equipped: (planner.equipment[String(character.id)] ?? []).flatMap((item) => (item.itemId === null ? [] : [item.itemId])),
+      worn,
+      reserve,
+      items,
+      holders,
+      guilds,
+    },
+  };
+}

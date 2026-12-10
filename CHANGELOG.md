@@ -4,6 +4,40 @@ Deux versions, chacune en SemVer : le **site** (`web/package.json`) et l'**agent
 (`agent/Directory.Build.props`, étiquette `agent-vX.Y.Z` pour une release). Le pied de page du
 tableau de bord affiche les deux. Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## Site 0.48.0 — 2026-12-10
+
+Fiche d'un personnage : le BiS niveau 60 de sa spécialisation, d'après les guides Wowhead pour
+WoW Forever, comparé à ce qu'il porte et à ce que vos personnages gardent. Migration
+`0033_character_bis` (ajouts seuls).
+
+### Ajouté
+
+- Section **BiS niveau 60** de la fiche (`/characters/<id>#bis`, entrée « BiS » du sommaire) :
+  choix de la spécialisation (26, toutes celles dont Wowhead publie un guide ; pas le druide
+  farouche) et bouton « Voir le BiS niveau 60 ». Le serveur lit le guide chez Wowhead, le garde en
+  base et retient la spécialisation du personnage ; « Actualiser depuis Wowhead » le relit.
+- Un tableau par emplacement du guide (tête… bijoux, puis les tables d'armes) : le meilleur objet
+  (deux pour les anneaux et les bijoux), son rang, sa source (boss et donjon, quête, métier,
+  réputation, monnaie) avec un lien vers Wowhead, et où il est : **Porté**, dans ses sacs, sa
+  banque, son courrier ou en vente, chez un autre personnage ou en banque de guilde (à envoyer),
+  **lié** à un autre personnage, ou **à obtenir**. Quand il manque, les mieux classés que le
+  personnage a déjà sont proposés en attendant. Les colonnes « Porté » et « Meilleur en réserve »
+  (calcul de la page Équipement, avec l'écart de niveau d'objet) complètent la ligne.
+- Choix du contenu : **Tous les raids** (le guide tel quel), **Avec Onyxia**, **Sans raid**. Le raid
+  d'un objet est reconnu au boss ou à la zone de sa source (Onyxia, Cœur du Magma…), ou au nom du
+  raid (Barrow Deeps, Hyjal). Le 2026-12-10, aucun guide ne classe encore d'objet de raid : sous
+  chaque emplacement, le butin du repaire d'Onyxia (guide de raid Wowhead) que la classe peut porter
+  est listé à part, non classé.
+- Compteurs : BiS portés, à équiper, chez un autre personnage, à obtenir.
+
+### Modifié
+
+- Noms des objets : les objets de WoW Forever que sa table `ItemSparse` ne nomme pas (le serveur du
+  jeu les envoie en jeu, comme les casques du palier 2 d'Onyxia) prennent le nom français de la
+  table de WoW Classic Era, comme leurs niveaux depuis le site 0.21.0. Le contrôle quotidien
+  télécharge les deux tables au premier démarrage, puis à chaque nouvelle version de l'une d'elles.
+  Classic Era injoignable : les noms qu'il a déjà donnés restent.
+
 ## Site 0.47.0 — 2026-12-09
 
 Personnages : ce que chaque emplacement rapportera en points d'héritage. Aucune migration.

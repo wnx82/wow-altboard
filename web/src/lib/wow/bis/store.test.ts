@@ -1,0 +1,175 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { after, before, beforeEach, describe, test } from "node:test";
+import { eq } from "drizzle-orm";
+import * as t from "@/db/schema";
+import { countRows, openTestDatabase, type TestDatabase } from "@/db/testing";
+import { createAgentToken } from "@/lib/agent-tokens";
+import type { Fetch } from "@/lib/economy/item-names";
+import { processSync } from "@/lib/sync/process";
+import type { SyncPayload } from "@/lib/sync/schema";
+import { loadCharacterBis } from "./load";
+import { planBis } from "./plan";
+import { guideUrl, ONYXIA_LOOT_KEY } from "./specs";
+import { ensureGuides, FRESH_MS, loadCharacterSpec, loadGuides, REFRESH_PAUSE_MS, refreshGuide, saveCharacterSpec } from "./store";
+
+// Élodie Brisefer : mage de niveau 25 (Alliance) qui porte le Mantelet rose (5274) ; Bjørn Ångström,
+// démoniste de l'autre compte, garde l'objet 1191 dans ses sacs.
+const BASE: SyncPayload = JSON.parse(readFileSync(path.resolve(import.meta.dirname, "../../../../../tests/fixtures/payloads/two-accounts.json"), "utf8"));
+const NOW = new Date("2026-12-10T12:00:00Z");
+
+const page = (markup: string, items: Record<number, object> = {}) =>
+  `<html><head><title>Fire Mage DPS Best in Slot (BiS) Gear - WoW: Forever - Wowhead</title></head><body><script>WH.Gatherer.addData(3, 16, ${JSON.stringify(items)});</script><script>WH.markup.printHtml(${JSON.stringify(markup)}, "guide-body");</script></body></html>`;
+
+const FIRE = page(
+  [
+    '[h3 toc="Head"]Tête[/h3][table]',
+    "[tr][td]BiS[/td][td][item=99001][/td][td]Quest[/td][/tr]",
+    "[tr][td]Good[/td][td][item=1191][/td][td]World drop[/td][/tr][/table]",
+    '[h3 toc="Shoulders"]Épaules[/h3][table][tr][td]BiS[/td][td][item=5274][/td][td]Vendor[/td][/tr][/table]',
+  ].join("\n"),
+  { 99001: { name_enus: "Hat of the Guide", quality: 4, icon: "inv_helmet_01", jsonequip: { slotbak: 1 } } },
+);
+const ONYXIA = page('[h2 toc="Loot"]Loot[/h2][tabs][tab name="T2"][table][tr][td][item=16914][/td][/tr][tr][td][item=16963][/td][/tr][/table][/tab][/tabs]');
+
+/** Faux Wowhead : une page par adresse, et le compte des appels. */
+function fakeWowhead(pages: Record<string, string | number>) {
+  const calls: { url: string; init: RequestInit | undefined }[] = [];
+  const fetchImpl: Fetch = async (input, init) => {
+    const url = String(input);
+    calls.push({ url, init });
+    const body = pages[url];
+    if (typeof body === "number") return new Response("", { status: body, headers: body >= 300 && body < 400 ? { location: "https://www.wowhead.com/guide" } : {} });
+    if (body === undefined) return new Response("", { status: 404 });
+    return new Response(body, { status: 200, headers: { "content-type": "text/html" } });
+  };
+  return { fetchImpl, calls };
+}
+
+let database: TestDatabase;
+
+before(async () => {
+  database = await openTestDatabase();
+});
+
+after(async () => {
+  await database.close();
+});
+
+beforeEach(async () => {
+  await database.reset();
+});
+
+describe("guides de Wowhead en base", () => {
+  test("lu, gardé, puis relu seulement quand il date ou sur demande", async () => {
+    const { db } = database;
+    const { fetchImpl, calls } = fakeWowhead({ [guideUrl("mage/fire")]: FIRE, [guideUrl(ONYXIA_LOOT_KEY)]: ONYXIA });
+
+    assert.deepEqual(await ensureGuides(db, "mage/fire", { now: NOW, fetch: fetchImpl }), { ok: true });
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0].init?.redirect, "manual");
+    assert.equal((calls[0].init?.headers as Record<string, string>)["user-agent"], "wow-altboard");
+    const stored = await loadGuides(db, ["mage/fire", ONYXIA_LOOT_KEY]);
+    assert.equal(stored.get("mage/fire")?.title, "Fire Mage DPS Best in Slot (BiS) Gear - WoW: Forever");
+    assert.deepEqual((stored.get(ONYXIA_LOOT_KEY)?.data as { itemIds: number[] }).itemIds, [16914, 16963]);
+
+    // Récent : rien n'est relu, même sur demande avant la pause.
+    await ensureGuides(db, "mage/fire", { now: new Date(NOW.getTime() + 60_000), fetch: fetchImpl });
+    await ensureGuides(db, "mage/fire", { now: new Date(NOW.getTime() + 60_000), fetch: fetchImpl, force: true });
+    assert.equal(calls.length, 2);
+    // Sur demande après la pause, ou au-delà d'un jour : relu.
+    await ensureGuides(db, "mage/fire", { now: new Date(NOW.getTime() + REFRESH_PAUSE_MS), fetch: fetchImpl, force: true });
+    assert.equal(calls.length, 4);
+    await ensureGuides(db, "mage/fire", { now: new Date(NOW.getTime() + REFRESH_PAUSE_MS + FRESH_MS), fetch: fetchImpl });
+    assert.equal(calls.length, 6);
+  });
+
+  test("Wowhead en échec : l'ancien guide reste ; guide absent, illisible ou inconnu : une erreur", async () => {
+    const { db } = database;
+    const good = fakeWowhead({ [guideUrl("mage/fire")]: FIRE, [guideUrl(ONYXIA_LOOT_KEY)]: ONYXIA });
+    await ensureGuides(db, "mage/fire", { now: NOW, fetch: good.fetchImpl });
+
+    const down = fakeWowhead({ [guideUrl("mage/fire")]: 503, [guideUrl(ONYXIA_LOOT_KEY)]: 503 });
+    const later = new Date(NOW.getTime() + FRESH_MS);
+    const result = await ensureGuides(db, "mage/fire", { now: later, fetch: down.fetchImpl });
+    assert.deepEqual(result, { ok: false, error: "Wowhead a répondu 503. Le guide lu précédemment reste affiché." });
+    assert.equal((await loadGuides(db, ["mage/fire"])).get("mage/fire")?.fetchedAt.getTime(), NOW.getTime());
+
+    const moved = fakeWowhead({ [guideUrl("druid/balance")]: 301 });
+    assert.deepEqual(await refreshGuide(db, "druid/balance", { now: NOW, fetch: moved.fetchImpl }), { ok: false, error: "Wowhead n'a pas ce guide pour WoW Forever." });
+    const empty = fakeWowhead({ [guideUrl("druid/balance")]: page("[h3 toc=\"Head\"]Tête[/h3] rien") });
+    assert.deepEqual(await refreshGuide(db, "druid/balance", { now: NOW, fetch: empty.fetchImpl }), {
+      ok: false,
+      error: "Guide de Wowhead illisible : aucune table d'objets reconnue.",
+    });
+    const none = fakeWowhead({});
+    assert.deepEqual(await refreshGuide(db, "druid/feral", { now: NOW, fetch: none.fetchImpl }), { ok: false, error: "Guide inconnu." });
+    assert.equal(none.calls.length, 0);
+    assert.equal(await countRows(db, t.wowheadGuides), 2);
+  });
+});
+
+describe("BiS de la fiche d'un personnage", () => {
+  test("bouton d'abord, puis le guide comparé à ce que les personnages portent et gardent", async () => {
+    const { db } = database;
+    const { id } = await createAgentToken(db, "PC de test");
+    await processSync(db, BASE, { tokenId: id, requestId: "test", now: new Date("2026-10-04T14:00:00Z") });
+    const [mage] = await db.select({ id: t.characters.id, class: t.characters.class, faction: t.characters.faction }).from(t.characters).where(eq(t.characters.name, "Élodie Brisefer"));
+    const [warlock] = await db.select({ id: t.characters.id }).from(t.characters).where(eq(t.characters.name, "Bjørn Ångström"));
+
+    const first = await loadCharacterBis(db, mage, NOW);
+    assert.equal(first.state, "ask");
+    assert.deepEqual(first.state === "ask" && first.specs.map((spec) => spec.key), ["mage/arcane", "mage/fire", "mage/frost"]);
+
+    // Caractéristiques de test : tissu lié quand équipé, et deux casques de palier 2 (mage, guerrier).
+    const spec = (itemId: number, inventoryType: number, allowableClass: number | null = null, bonding = 2) => ({
+      itemId,
+      itemClass: 4,
+      subclass: 1,
+      inventoryType,
+      itemLevel: itemId > 10_000 ? 76 : 20,
+      requiredLevel: null,
+      allowableClass,
+      bonding,
+      levelSource: "era" as const,
+      build: "test",
+    });
+    await db.insert(t.itemSpecs).values([spec(5274, 3), spec(1191, 1), spec(16914, 1, 1 << 7, 1), spec(16963, 1, 1, 1)]);
+
+    await saveCharacterSpec(db, mage.id, "mage/fire", NOW);
+    assert.equal(await loadCharacterSpec(db, mage.id), "mage/fire");
+    const { fetchImpl } = fakeWowhead({ [guideUrl("mage/fire")]: FIRE, [guideUrl(ONYXIA_LOOT_KEY)]: ONYXIA });
+    await ensureGuides(db, "mage/fire", { now: NOW, fetch: fetchImpl });
+
+    const ready = await loadCharacterBis(db, mage, NOW);
+    assert.equal(ready.state, "ready");
+    if (ready.state !== "ready") return;
+    const { view } = ready;
+    assert.equal(view.spec.key, "mage/fire");
+    assert.ok(view.equipped.includes(5274));
+    assert.equal(view.items["5274"].name, "Mantelet rose", "nom français relevé par l'addon");
+    assert.equal(view.items["99001"].name, "Hat of the Guide", "nom de Wowhead à défaut");
+    assert.deepEqual(
+      view.holdings.map((holding) => holding.kind === "character" && [holding.itemKey, holding.characterId]),
+      [["1191", warlock.id]],
+    );
+    assert.equal(view.holders[String(warlock.id)].name, "Bjørn Ångström");
+    assert.equal(view.reserve.tete?.[0]?.itemKey, "1191", "meilleur en réserve, d'après la page Équipement");
+    assert.equal(view.worn.epaules?.[0]?.name, "Mantelet rose");
+
+    const plan = planBis({ ...view, guide: view.guide.data, specs: new Map(Object.entries(view.specs).map(([key, value]) => [Number(key), value])), content: "tous", now: NOW });
+    const [head, shoulders] = plan.rows;
+    assert.deepEqual(head.picks.map((pick) => [pick.itemId, pick.status.kind]), [[99001, "missing"]]);
+    assert.deepEqual(head.owned.map((entry) => [entry.itemId, entry.status.kind]), [[1191, "transfer"]]);
+    assert.deepEqual(head.loot.map((entry) => entry.itemId), [16914], "seul le casque du mage");
+    assert.deepEqual(shoulders.picks.map((pick) => pick.status.kind), ["equipped"]);
+
+    // Spécialisation d'une autre classe : le bouton revient.
+    await saveCharacterSpec(db, mage.id, "warrior/fury", NOW);
+    assert.deepEqual(await loadCharacterBis(db, mage, NOW), { state: "ask", specs: first.state === "ask" ? first.specs : [], chosen: null });
+    // Personnage supprimé : son choix part avec lui.
+    await db.delete(t.characters).where(eq(t.characters.id, mage.id));
+    assert.equal(await countRows(db, t.characterBisSpecs), 0);
+  });
+});

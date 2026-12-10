@@ -1876,6 +1876,8 @@ body {
   .gear-delta[data-tone="up"] { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, transparent); background: rgb(95 211 154 / 0.1); }
   .gear-delta[data-tone="down"] { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, transparent); background: rgb(240 98 95 / 0.08); }
   .gear-worn { margin-top: 0.6rem; padding-top: 0.5rem; border-top: 1px solid rgb(227 189 106 / 0.1); font-size: 0.75rem; overflow-wrap: anywhere; }
+  /* BiS d'un personnage : liseré vert quand le meilleur objet de l'emplacement est porté. */
+  .bis-table tbody > tr[data-done] > th:first-child { box-shadow: inset 3px 0 0 var(--ok); }
   .gear-others { margin-top: 0.55rem; }
   .gear-others summary { cursor: pointer; font-size: 0.75rem; color: var(--muted); }
   .gear-others summary:hover { color: var(--gold); }

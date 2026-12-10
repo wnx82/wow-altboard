@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import * as t from "@/db/schema";
-import { catalogUrl, type Fetch, latestBuild, MAX_CATALOG_BYTES, parseCsv } from "@/lib/economy/item-names";
+import { catalogUrl, ERA_BUILD_URL, type Fetch, latestBuild, MAX_CATALOG_BYTES, parseCsv } from "@/lib/economy/item-names";
 import type { Parsed } from "@/lib/settings/input";
 import { classMask, type ItemSpec } from "./gear";
 import { downloadWago, iconItemId, intArray, itemTableUrl, MAX_ITEM_TABLE_BYTES } from "./icon-files";
@@ -14,7 +14,7 @@ import { downloadWago, iconItemId, intArray, itemTableUrl, MAX_ITEM_TABLE_BYTES 
 // Forever, 9 219 de Classic Era, et les deux s'accordent sur le niveau requis de 99 % des 5 720
 // objets qu'elles partagent.
 
-export const ERA_BUILD_URL = "https://wago.tools/api/builds/wow_classic_era/latest";
+export { ERA_BUILD_URL };
 const BATCH = 2_000;
 const MAX_ITEM_ID = 2_147_483_647;
 

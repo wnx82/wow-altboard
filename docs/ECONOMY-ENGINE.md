@@ -243,7 +243,13 @@ de la table `ItemSparse` du jeu, que wago.tools publie pour chaque version du cl
 (`item-names-runtime.ts`, démarré par `instrumentation.ts`) : une minute après son démarrage, puis
 chaque jour, il lit la dernière version (`/api/builds/wowf/latest`) et ne télécharge son fichier CSV
 (5,5 Mo et 19 324 objets pour 1.60.1.70862) que si cette version n'est pas déjà importée. Un seul
-import tourne à la fois ; **Paramètres → Noms des objets** en force un. Le
+import tourne à la fois ; **Paramètres → Noms des objets** en force un. Depuis le site 0.48.0, les
+objets de WoW Forever (`item_specs`) que sa table `ItemSparse` ne nomme pas prennent le nom de celle
+de WoW Classic Era (`/api/builds/wow_classic_era/latest`, version enregistrée `era:1.15.9.71313`) :
+10 108 objets le 2026-12-10, dont les casques du palier 2 du repaire d'Onyxia, que le serveur du jeu
+n'envoie qu'en jeu. Classic Era injoignable : WoW Forever seul, les noms déjà pris dans Classic Era
+restent ; une nouvelle version de Classic Era est importée même si celle de WoW Forever n'a pas
+changé. Le
 nom de l'addon reste prioritaire ; une clé `g:1234:60` prend le nom de `1234`, une mascotte
 (`p:…`) ou une clé à suffixe de l'addon (`1234:567`) n'en reçoit pas. Les noms servent au Marché,
 au Craft, au Farm, aux Opportunités, aux faits de l'assistant et aux libellés des objectifs.

@@ -104,8 +104,8 @@ force un import ([ECONOMY-ENGINE](ECONOMY-ENGINE.md#noms-des-objets-item-namests
 
 | Mesure | Détail |
 |---|---|
-| Adresses | fixes, dans le code : `https://wago.tools/api/builds/wowf/latest`, puis le CSV de la version lue. La version doit avoir la forme `1.60.1.70862` ; aucune adresse ne vient d'une saisie. Redirections refusées |
-| Taille et durée | lecture arrêtée au-delà de 40 Mo ; 60 s au plus pour la version, 5 min pour le fichier ; un seul import à la fois par processus |
+| Adresses | fixes, dans le code : `https://wago.tools/api/builds/wowf/latest` et `https://wago.tools/api/builds/wow_classic_era/latest`, puis le CSV de chaque version lue. La version doit avoir la forme `1.60.1.70862` ; aucune adresse ne vient d'une saisie. Redirections refusées |
+| Taille et durée | lecture arrêtée au-delà de 40 Mo par fichier ; 60 s au plus pour une version, 5 min pour un fichier ; un seul import à la fois par processus |
 | Contenu | trois colonnes lues (identifiant, nom, qualité) ; nom de 200 caractères au plus, caractères de contrôle retirés ; écrit en une transaction, tout ou rien. Affiché comme du texte par React, jamais comme du HTML |
 | Accès et débit | import automatique sans entrée extérieure ; le bouton exige une session, 3 imports par quart d'heure et par utilisateur, et rend la main après 45 s |
 
@@ -121,6 +121,20 @@ serveur les lit à la première demande puis les garde en base (`item_tooltips`)
 | Taille, durée, débit | réponse de 256 Ko au plus, 8 s au plus ; trois lectures simultanées au plus ; une même bulle lue une fois même demandée deux fois ; après un échec, pas de nouvel essai pour cet objet avant 5 min ; relue après 30 jours (3 pour un objet inconnu). La route exige une session et compte 600 demandes par minute et par utilisateur |
 | Contenu | le HTML de Wowhead est lu en lignes de texte et de couleurs connues (`lib/wow/wowhead-tooltip.ts`) : balises, liens, styles et scripts sont abandonnés ; 80 lignes et 600 caractères par morceau au plus. React l'affiche comme du texte, jamais comme du HTML |
 | Navigateur | n'appelle jamais Wowhead : la CSP reste à `connect-src 'self'`. Le lien « Fiche Wowhead » d'une bulle épinglée ouvre un nouvel onglet (`noopener noreferrer`) |
+
+## Guides BiS (Wowhead)
+
+La section BiS niveau 60 d'une fiche compare l'équipement au guide « Best in Slot » que Wowhead
+publie pour la spécialisation (WoW Forever), et au butin du repaire d'Onyxia. Le serveur lit la
+page du guide quand le bouton est pressé, puis la garde en base (`wowhead_guides`).
+
+| Mesure | Détail |
+|---|---|
+| Adresses | fixes, dans le code : `https://www.wowhead.com/forever/guide/classes/<classe>/<spé>/bis-gear` pour les 26 spécialisations de `lib/wow/bis/specs.ts`, et `https://www.wowhead.com/forever/guide/raids/onyxias-lair-overview`. La spécialisation envoyée par le formulaire doit être l'une de la liste et de la classe du personnage ; aucune autre partie de l'adresse ne vient d'une saisie. Redirections refusées (un guide absent renvoie vers une autre version du jeu) |
+| Données envoyées | aucune : ni cookie, ni nom de personnage, ni compte. User-Agent générique `wow-altboard` |
+| Taille, durée, débit | page de 4 Mo au plus, 15 s au plus ; deux lectures simultanées au plus ; une même page lue une fois même demandée deux fois ; relue au-delà de 24 h quand le BiS est demandé, ou sur « Actualiser » au-delà de 2 min. L'action exige une session et compte 20 demandes par 10 minutes et par utilisateur |
+| Contenu | seuls sont gardés : les identifiants d'objets, les rangs et les sources des tables, réduits à du texte (balises abandonnées, 240 caractères au plus), et les noms, qualités et icônes que la page cite (`lib/wow/bis/guide.ts`). Rien n'est exécuté : le texte du guide est lu comme une chaîne JSON, les noms comme du JSON. React affiche tout comme du texte, jamais comme du HTML |
+| Navigateur | n'appelle jamais Wowhead : les liens « ↗ » vers le guide et les sources ouvrent un nouvel onglet (`noopener noreferrer`) |
 
 ## Sondes vers les serveurs de jeu
 

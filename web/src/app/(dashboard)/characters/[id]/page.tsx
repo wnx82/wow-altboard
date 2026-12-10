@@ -23,6 +23,7 @@ import { listCharacterGoals, listTemplates } from "@/lib/goals/store";
 import { loadNotebook, usedTags } from "@/lib/notebook/store";
 import { loadCooldownBoard } from "@/lib/professions/board";
 import { classKey, formatRelative, QUALITY_LABELS } from "@/lib/wow/format";
+import { BisSection } from "./bis";
 import { CharacterHero, OverviewTiles } from "./hero";
 import { HistorySection } from "./history";
 import { LevelTimesSection, RunsSection, SessionsSection } from "./ledger";
@@ -53,6 +54,7 @@ const SECTIONS: SectionLink[] = [
   { id: "currencies", label: "Monnaies" },
   { id: "equipment", label: "Équipement" },
   { id: "stats", label: "Statistiques" },
+  { id: "bis", label: "BiS" },
   { id: "reputations", label: "Réputations" },
   { id: "inventory", label: "Inventaire" },
   { id: "level-times", label: "Temps par niveau" },
@@ -208,6 +210,8 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
 
         <StatsSection character={character} now={now} />
       </div>
+
+      <BisSection character={character} now={now} />
 
       <ReputationsSection character={character} />
 

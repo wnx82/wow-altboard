@@ -1,0 +1,133 @@
+import { eq, inArray } from "drizzle-orm";
+import type { Database } from "@/db/client";
+import * as t from "@/db/schema";
+import { type Fetch, readLimited } from "@/lib/economy/item-names";
+import { type BisGuide, parseBisGuide, parseRaidLoot, type RaidLoot } from "./guide";
+import { findSpec, guideUrl, isGuideKey, ONYXIA_LOOT_KEY } from "./specs";
+
+// Guides de Wowhead gardés en base. Ils ne sont lus chez Wowhead qu'à la demande (bouton de la fiche
+// d'un personnage), au plus une fois par FRESH_MS, sauf actualisation demandée ; une page de guide
+// fait 100 à 300 Kio. Wowhead injoignable : le guide gardé reste affiché.
+
+/** Un guide gardé est relu au-delà de ce délai, quand le BiS est demandé. */
+export const FRESH_MS = 24 * 60 * 60 * 1000;
+/** « Actualiser » ne relit pas un guide lu il y a moins longtemps. */
+export const REFRESH_PAUSE_MS = 2 * 60 * 1000;
+const TIMEOUT_MS = 15_000;
+const MAX_BYTES = 4 * 1024 * 1024;
+const MAX_CONCURRENT = 2;
+
+export type StoredGuide<T> = { key: string; url: string; title: string | null; modifiedAt: Date | null; fetchedAt: Date; data: T };
+export type GuideResult = { ok: true } | { ok: false; error: string };
+
+/** Page d'un guide ; une redirection veut dire que Wowhead n'a pas ce guide pour WoW Forever. */
+export async function fetchGuideHtml(fetchImpl: Fetch, url: string): Promise<{ ok: true; html: string } | { ok: false; error: string }> {
+  let response: Response;
+  try {
+    response = await fetchImpl(url, {
+      headers: { accept: "text/html", "user-agent": "wow-altboard" },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      // Un guide absent renvoie vers celui d'une autre version du jeu : il ne faut pas le suivre.
+      redirect: "manual",
+    });
+  } catch (error) {
+    const name = (error as { name?: string })?.name;
+    return { ok: false, error: name === "TimeoutError" || name === "AbortError" ? "Wowhead ne répond pas (délai dépassé)." : "Wowhead injoignable." };
+  }
+  if (response.status === 404 || (response.status >= 300 && response.status < 400)) return { ok: false, error: "Wowhead n'a pas ce guide pour WoW Forever." };
+  if (!response.ok) return { ok: false, error: `Wowhead a répondu ${response.status}.` };
+  const html = await readLimited(response, MAX_BYTES).catch(() => null);
+  if (html === null) return { ok: false, error: "Page de Wowhead trop volumineuse ou interrompue." };
+  return { ok: true, html };
+}
+
+/** Guide lu dans la page : BiS d'une spécialisation, ou butin d'Onyxia ; null quand rien n'y est reconnu. */
+function parseGuide(key: string, html: string): BisGuide | RaidLoot | null {
+  if (key === ONYXIA_LOOT_KEY) return parseRaidLoot(html);
+  const spec = findSpec(key);
+  if (!spec) return null;
+  const guide = parseBisGuide(html, spec.classToken);
+  return guide && guide.sections.length > 0 ? guide : null;
+}
+
+// Une même page demandée deux fois pendant sa lecture n'est lue qu'une fois ; deux lectures au plus à la fois.
+const inflight = new Map<string, Promise<GuideResult>>();
+let running = 0;
+const waiting: (() => void)[] = [];
+
+async function limited<T>(task: () => Promise<T>): Promise<T> {
+  if (running >= MAX_CONCURRENT) await new Promise<void>((resolve) => waiting.push(resolve));
+  running += 1;
+  try {
+    return await task();
+  } finally {
+    running -= 1;
+    waiting.shift()?.();
+  }
+}
+
+/** Relit un guide chez Wowhead et le garde ; en cas d'échec, l'ancien reste. */
+export async function refreshGuide(db: Database, key: string, options: { now: Date; fetch?: Fetch }): Promise<GuideResult> {
+  if (!isGuideKey(key)) return { ok: false, error: "Guide inconnu." };
+  const pending = inflight.get(key);
+  if (pending) return pending;
+  const work = limited(async (): Promise<GuideResult> => {
+    const url = guideUrl(key);
+    const fetched = await fetchGuideHtml(options.fetch ?? fetch, url);
+    if (!fetched.ok) return fetched;
+    const data = parseGuide(key, fetched.html);
+    if (data === null) return { ok: false, error: "Guide de Wowhead illisible : aucune table d'objets reconnue." };
+    const row = { url, title: data.title, modifiedAt: data.modifiedAt === null ? null : new Date(data.modifiedAt), data, fetchedAt: options.now };
+    await db.insert(t.wowheadGuides).values({ key, ...row }).onConflictDoUpdate({ target: t.wowheadGuides.key, set: row });
+    return { ok: true };
+  }).finally(() => inflight.delete(key));
+  inflight.set(key, work);
+  return work;
+}
+
+/** Guides gardés, sous leur clé. */
+export async function loadGuides(db: Database, keys: readonly string[]): Promise<Map<string, StoredGuide<BisGuide | RaidLoot>>> {
+  if (keys.length === 0) return new Map();
+  const rows = await db.select().from(t.wowheadGuides).where(inArray(t.wowheadGuides.key, [...new Set(keys)]));
+  return new Map(rows.map((row) => [row.key, row]));
+}
+
+/** Un guide de BiS gardé est-il lisible ? Protège la page d'une ligne écrite par une version plus ancienne. */
+export const isBisGuide = (data: unknown): data is BisGuide => typeof data === "object" && data !== null && Array.isArray((data as BisGuide).sections);
+export const isRaidLoot = (data: unknown): data is RaidLoot => typeof data === "object" && data !== null && Array.isArray((data as RaidLoot).itemIds);
+
+/**
+ * Guide d'une spécialisation et butin d'Onyxia, relus s'ils manquent ou s'ils ont plus de FRESH_MS ;
+ * avec force, relus aussi s'ils ont plus de REFRESH_PAUSE_MS. Renvoie l'erreur du guide de la
+ * spécialisation ; celle du butin d'Onyxia, accessoire, est seulement journalisée.
+ */
+export async function ensureGuides(db: Database, specKey: string, options: { now: Date; fetch?: Fetch; force?: boolean }): Promise<GuideResult> {
+  const keys = [specKey, ONYXIA_LOOT_KEY];
+  const stored = await loadGuides(db, keys);
+  const age = (key: string) => {
+    const row = stored.get(key);
+    return row ? options.now.getTime() - row.fetchedAt.getTime() : Number.POSITIVE_INFINITY;
+  };
+  const stale = (key: string) => age(key) >= (options.force ? REFRESH_PAUSE_MS : FRESH_MS);
+  const [spec, loot] = await Promise.all(keys.map((key) => (stale(key) ? refreshGuide(db, key, options) : Promise.resolve<GuideResult>({ ok: true }))));
+  if (!loot.ok) console.error(JSON.stringify({ event: "bis.guide.failed", key: ONYXIA_LOOT_KEY, error: loot.error }));
+  if (!spec.ok) {
+    console.error(JSON.stringify({ event: "bis.guide.failed", key: specKey, error: spec.error }));
+    // Le guide gardé reste utilisable : l'échec est dit, la page garde l'ancien.
+    return stored.has(specKey) ? { ok: false, error: `${spec.error} Le guide lu précédemment reste affiché.` } : spec;
+  }
+  return { ok: true };
+}
+
+/** Spécialisation retenue pour le BiS d'un personnage, ou null. */
+export async function loadCharacterSpec(db: Database, characterId: number): Promise<string | null> {
+  const [row] = await db.select({ spec: t.characterBisSpecs.spec }).from(t.characterBisSpecs).where(eq(t.characterBisSpecs.characterId, characterId));
+  return row?.spec ?? null;
+}
+
+export async function saveCharacterSpec(db: Database, characterId: number, spec: string, now: Date): Promise<void> {
+  await db
+    .insert(t.characterBisSpecs)
+    .values({ characterId, spec, updatedAt: now })
+    .onConflictDoUpdate({ target: t.characterBisSpecs.characterId, set: { spec, updatedAt: now } });
+}

@@ -8,7 +8,7 @@ import { openTestDatabase, type TestDatabase } from "@/db/testing";
 import { createAgentToken } from "@/lib/agent-tokens";
 import { processSync } from "@/lib/sync/process";
 import type { SyncPayload } from "@/lib/sync/schema";
-import { BUILD_URL, catalogSummary, catalogUrl, fillCatalogNames, importItemNames, loadItemNames, MAX_CATALOG_BYTES, parseCsv, parseItemSparse } from "./item-names";
+import { BUILD_URL, catalogSummary, catalogUrl, ERA_BUILD_URL, fillCatalogNames, importItemNames, loadItemNames, MAX_CATALOG_BYTES, parseCsv, parseItemSparse } from "./item-names";
 import { runItemNamesImport } from "./item-names-runtime";
 import { itemLabel, itemQuality, loadEconomy, type ItemName } from "./load";
 
@@ -27,8 +27,11 @@ const CATALOG = csv(
   '14585,,,,,"Brassards du gardien",0,3',
 );
 
-/** Faux wago.tools : la version, puis le fichier de cette version ; les appels sont consignés. */
-function fakeWago(options: { build?: string; body?: string; status?: number; fail?: Error } = {}) {
+/**
+ * Faux wago.tools : la version, puis le fichier de cette version ; les appels sont consignés.
+ * Classic Era ne répond pas, sauf si era est donné.
+ */
+function fakeWago(options: { build?: string; body?: string; status?: number; fail?: Error; era?: { build: string; body?: string; status?: number } } = {}) {
   const calls: string[] = [];
   const fetchImpl = (async (input: string | URL | Request) => {
     const url = String(input);
@@ -36,6 +39,8 @@ function fakeWago(options: { build?: string; body?: string; status?: number; fai
     if (options.fail) throw options.fail;
     if (url === BUILD_URL) return new Response(JSON.stringify({ product: "wowf", version: options.build ?? "1.60.1.70862" }), { status: 200 });
     if (url === catalogUrl(options.build ?? "1.60.1.70862")) return new Response(options.body ?? CATALOG, { status: options.status ?? 200 });
+    if (options.era && url === ERA_BUILD_URL) return new Response(JSON.stringify({ product: "wow_classic_era", version: options.era.build }), { status: 200 });
+    if (options.era && url === catalogUrl(options.era.build)) return new Response(options.era.body ?? "", { status: options.era.status ?? 200 });
     return new Response("not found", { status: 404 });
   }) as typeof fetch;
   return { fetchImpl, calls };
@@ -87,7 +92,7 @@ describe("import des noms depuis wago.tools", () => {
     const wago = fakeWago();
     const first = await importItemNames(database.db, { now: NOW, fetch: wago.fetchImpl });
     assert.deepEqual(first, { ok: true, build: "1.60.1.70862", count: 4, removed: 0 });
-    assert.deepEqual(wago.calls, [BUILD_URL, "https://wago.tools/db2/ItemSparse/csv?build=1.60.1.70862&locale=frFR"]);
+    assert.deepEqual(wago.calls, [BUILD_URL, ERA_BUILD_URL, "https://wago.tools/db2/ItemSparse/csv?build=1.60.1.70862&locale=frFR"]);
 
     // Version suivante : un nom change, un objet disparaît, un autre apparaît.
     const next = fakeWago({ build: "1.60.2.71000", body: csv('2576,,,,,"Chemise blanche de lin",0,1', '10559,,,,,"Etoffe de tisse-mage",0,1', '236,,,,,"Cuir, renforcé",0,2', '4306,,,,,"Etoffe de soie",0,1') });
@@ -130,6 +135,52 @@ describe("import des noms depuis wago.tools", () => {
     );
   });
 
+  test("Classic Era nomme les objets de WoW Forever absents de sa table ; injoignable, ses noms restent", async () => {
+    // Casques du palier 2 (butin d'Onyxia) : dans la table Item de WoW Forever, pas dans son ItemSparse.
+    const spec = (itemId: number) => ({ itemId, itemClass: 4, subclass: 1, inventoryType: 1, itemLevel: 76, requiredLevel: 60, allowableClass: 128, bonding: 1, levelSource: "era" as const, build: "test" });
+    await database.db.insert(t.itemSpecs).values([spec(16914), spec(16921), spec(12103), spec(2576)]);
+    await database.db.insert(t.itemNames).values({ itemId: 16921, name: "Auréole (client)", quality: 4, source: "client", build: "1.60.0.1" });
+    const eraBody = csv(
+      '16914,,,,,"Couronne de Rafale-du-Néant",0,4',
+      '16921,,,,,"Auréole de transcendance",0,4',
+      '12103,,,,,"Etoile de Mystaria",0,3',
+      '2576,,,,,"Chemise blanche (Era)",0,1',
+      '18832,,,,,"Brutalité",0,4',
+    );
+    const first = fakeWago({ era: { build: "1.15.9.71313", body: eraBody } });
+    assert.deepEqual(await importItemNames(database.db, { now: NOW, fetch: first.fetchImpl }), { ok: true, build: "1.60.1.70862", count: 7, removed: 0 });
+    assert.deepEqual(first.calls, [BUILD_URL, ERA_BUILD_URL, catalogUrl("1.60.1.70862"), catalogUrl("1.15.9.71313")]);
+    const names = async () => (await database.db.select().from(t.itemNames).orderBy(asc(t.itemNames.itemId))).map((row) => [row.itemId, row.name, row.build]);
+    assert.deepEqual(await names(), [
+      [236, "Cuir, renforcé", "1.60.1.70862"],
+      [2576, "Chemise blanche", "1.60.1.70862"],
+      [10559, "Etoffe de tisse-mage", "1.60.1.70862"],
+      [12103, "Etoile de Mystaria", "era:1.15.9.71313"],
+      [14585, "Brassards du gardien", "1.60.1.70862"],
+      [16914, "Couronne de Rafale-du-Néant", "era:1.15.9.71313"],
+      [16921, "Auréole (client)", "1.60.0.1"],
+    ]);
+    assert.equal((await catalogSummary(database.db)).wago.build, "1.60.1.70862", "la version affichée reste celle de WoW Forever");
+
+    // Mêmes versions : rien n'est téléchargé.
+    const same = fakeWago({ era: { build: "1.15.9.71313", body: eraBody } });
+    assert.equal((await importItemNames(database.db, { now: LATER, fetch: same.fetchImpl, onlyIfNewer: true })).ok, true);
+    assert.deepEqual(same.calls, [BUILD_URL, ERA_BUILD_URL]);
+
+    // Classic Era injoignable : WoW Forever seul, les noms de Classic Era restent.
+    const down = fakeWago({ build: "1.60.2.71000" });
+    assert.deepEqual(await importItemNames(database.db, { now: LATER, fetch: down.fetchImpl }), { ok: true, build: "1.60.2.71000", count: 4, removed: 0 });
+    assert.equal((await names()).find(([itemId]) => itemId === 16914)?.[2], "era:1.15.9.71313");
+
+    // Nouvelle version de Classic Era : importée même si WoW Forever n'a pas changé ; un nom qu'elle n'a plus part.
+    const newer = fakeWago({ build: "1.60.2.71000", era: { build: "1.15.9.72000", body: csv('16914,,,,,"Couronne de Rafale-du-Néant",0,4') } });
+    assert.deepEqual(await importItemNames(database.db, { now: LATER, fetch: newer.fetchImpl, onlyIfNewer: true }), { ok: true, build: "1.60.2.71000", count: 5, removed: 1 });
+    assert.deepEqual(
+      (await names()).filter(([, , build]) => String(build).startsWith("era:")),
+      [[16914, "Couronne de Rafale-du-Néant", "era:1.15.9.72000"]],
+    );
+  });
+
   test("échecs : rien n'est écrit, le message dit pourquoi", async () => {
     const cases: [ReturnType<typeof fakeWago>, string][] = [
       [fakeWago({ status: 503 }), "wago.tools a répondu 503."],
@@ -147,7 +198,7 @@ describe("import des noms depuis wago.tools", () => {
   test("contrôle automatique : rien n'est téléchargé tant que la version importée est la dernière", async () => {
     const first = fakeWago();
     assert.deepEqual(await importItemNames(database.db, { now: NOW, fetch: first.fetchImpl, onlyIfNewer: true }), { ok: true, build: "1.60.1.70862", count: 4, removed: 0 });
-    assert.equal(first.calls.length, 2);
+    assert.equal(first.calls.length, 3);
 
     const same = fakeWago();
     assert.deepEqual(await importItemNames(database.db, { now: LATER, fetch: same.fetchImpl, onlyIfNewer: true }), {
@@ -157,7 +208,7 @@ describe("import des noms depuis wago.tools", () => {
       removed: 0,
       unchanged: true,
     });
-    assert.deepEqual(same.calls, [BUILD_URL]);
+    assert.deepEqual(same.calls, [BUILD_URL, ERA_BUILD_URL]);
     assert.deepEqual((await catalogSummary(database.db)).wago.updatedAt, NOW);
 
     const newer = fakeWago({ build: "1.60.2.71000" });
@@ -173,12 +224,12 @@ describe("import des noms depuis wago.tools", () => {
     ]);
     assert.deepEqual(manual, { ok: true, build: "1.60.1.70862", count: 4, removed: 0 });
     assert.equal(daily, manual);
-    assert.equal(wago.calls.length, 2);
+    assert.equal(wago.calls.length, 3);
 
     // Import terminé : la demande suivante en lance un nouveau.
     const next = await runItemNamesImport(database.db, { trigger: "daily", onlyIfNewer: true, fetch: wago.fetchImpl });
     assert.equal(next.ok && next.unchanged, true);
-    assert.equal(wago.calls.length, 3);
+    assert.equal(wago.calls.length, 5);
   });
 
   test("une réponse plus grosse que la limite est abandonnée en cours de lecture", async () => {
@@ -191,7 +242,11 @@ describe("import des noms depuis wago.tools", () => {
       },
     });
     const fetchImpl = (async (input: string | URL | Request) =>
-      String(input) === BUILD_URL ? new Response(JSON.stringify({ version: "1.60.1.70862" })) : new Response(endless)) as typeof fetch;
+      String(input) === BUILD_URL
+        ? new Response(JSON.stringify({ version: "1.60.1.70862" }))
+        : String(input) === ERA_BUILD_URL
+          ? new Response("not found", { status: 404 })
+          : new Response(endless)) as typeof fetch;
     const result = await importItemNames(database.db, { now: NOW, fetch: fetchImpl });
     assert.deepEqual(result, { ok: false, error: "Fichier trop volumineux (plus de 40 Mo)." });
     assert.ok(sent <= MAX_CATALOG_BYTES + 2 * chunk.byteLength);

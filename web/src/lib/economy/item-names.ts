@@ -9,11 +9,16 @@ import type { ItemName } from "./load";
 // Noms des objets qu'aucun personnage n'a possédés. L'addon ne nomme que les objets vus dans les
 // sacs, la banque ou l'équipement ; Auctionator et les recettes citent tous les autres par leur seul
 // identifiant. Le repli vient de la table ItemSparse du jeu, publiée par wago.tools pour chaque
-// version du client WoW Forever (produit « wowf »), en français.
+// version du client WoW Forever (produit « wowf »), en français. Cette table ne décrit qu'une partie
+// des objets (le serveur envoie les autres au client, comme le butin des raids) : pour les objets de
+// WoW Forever qu'elle ne nomme pas (item_specs), le nom vient de celle de WoW Classic Era.
 
 export const WAGO_PRODUCT = "wowf";
 export const CATALOG_LOCALE = "frFR";
 export const BUILD_URL = `https://wago.tools/api/builds/${WAGO_PRODUCT}/latest`;
+export const ERA_BUILD_URL = "https://wago.tools/api/builds/wow_classic_era/latest";
+/** Version d'un nom pris dans Classic Era : « era:1.15.9.71313 ». */
+export const ERA_PREFIX = "era:";
 export const catalogUrl = (build: string) => `https://wago.tools/db2/ItemSparse/csv?build=${encodeURIComponent(build)}&locale=${CATALOG_LOCALE}`;
 
 /** Le fichier de la version 1.60.1 pèse 5,5 Mo : au-delà de cette taille, la réponse est refusée. */
@@ -139,22 +144,9 @@ export async function latestBuild(fetchImpl: Fetch = fetch, url = BUILD_URL): Pr
 
 export type ImportResult = { ok: true; build: string; count: number; removed: number; unchanged?: true } | { ok: false; error: string };
 
-/**
- * Importe les noms de la dernière version : un nom « wago » est remplacé, un nom « client » jamais.
- * Les noms « wago » d'une version précédente absents de la nouvelle sont supprimés. Tout ou rien.
- * Avec onlyIfNewer, rien n'est téléchargé quand cette version est déjà importée (`unchanged`).
- */
-export async function importItemNames(db: Database, options: { now: Date; fetch?: Fetch; onlyIfNewer?: boolean }): Promise<ImportResult> {
-  const fetchImpl = options.fetch ?? fetch;
-  const build = await latestBuild(fetchImpl);
-  if (!build.ok) return build;
-
-  if (options.onlyIfNewer) {
-    const current = (await catalogSummary(db)).wago;
-    if (current.count > 0 && current.build === build.value) return { ok: true, build: build.value, count: current.count, removed: 0, unchanged: true };
-  }
-
-  const download = await wagoGet(fetchImpl, catalogUrl(build.value), DOWNLOAD_TIMEOUT_MS);
+/** Table ItemSparse d'une version, lue en noms. */
+async function downloadCatalog(fetchImpl: Fetch, build: string): Promise<Parsed<CatalogEntry[]>> {
+  const download = await wagoGet(fetchImpl, catalogUrl(build), DOWNLOAD_TIMEOUT_MS);
   if (!download.ok) return download;
   let text: string | null;
   try {
@@ -163,29 +155,69 @@ export async function importItemNames(db: Database, options: { now: Date; fetch?
     return { ok: false, error: networkError(error) };
   }
   if (text === null) return { ok: false, error: `Fichier trop volumineux (plus de ${MAX_CATALOG_BYTES / 1024 / 1024} Mo).` };
-  const parsed = parseItemSparse(text);
-  if (!parsed.ok) return parsed;
+  return parseItemSparse(text);
+}
 
-  const removed = await db.transaction(async (tx) => {
-    for (let start = 0; start < parsed.value.length; start += BATCH) {
+/**
+ * Importe les noms de la dernière version : un nom « wago » est remplacé, un nom « client » jamais.
+ * Les objets de WoW Forever (item_specs) absents de sa table reçoivent le nom de Classic Era
+ * (version « era:… »). Les noms « wago » d'une version précédente absents de la nouvelle sont
+ * supprimés. Tout ou rien. Classic Era injoignable : WoW Forever seul, ses anciens noms de Classic Era
+ * restent. Avec onlyIfNewer, rien n'est téléchargé quand ces versions sont déjà importées (`unchanged`).
+ */
+export async function importItemNames(db: Database, options: { now: Date; fetch?: Fetch; onlyIfNewer?: boolean }): Promise<ImportResult> {
+  const fetchImpl = options.fetch ?? fetch;
+  const build = await latestBuild(fetchImpl);
+  if (!build.ok) return build;
+  const era = await latestBuild(fetchImpl, ERA_BUILD_URL);
+  const eraBuild = era.ok ? `${ERA_PREFIX}${era.value}` : null;
+
+  if (options.onlyIfNewer) {
+    const current = (await catalogSummary(db)).wago;
+    const eraDone =
+      eraBuild === null ||
+      (await db.select({ itemId: t.itemNames.itemId }).from(t.itemNames).where(sql`${t.itemNames.source} = 'wago' and ${t.itemNames.build} = ${eraBuild}`).limit(1)).length > 0;
+    if (current.count > 0 && current.build === build.value && eraDone) return { ok: true, build: build.value, count: current.count, removed: 0, unchanged: true };
+  }
+
+  const parsed = await downloadCatalog(fetchImpl, build.value);
+  if (!parsed.ok) return parsed;
+  const eraCatalog = eraBuild !== null && era.ok ? await downloadCatalog(fetchImpl, era.value) : null;
+  let eraNames: CatalogEntry[] | null = null;
+  if (eraCatalog?.ok) {
+    const named = new Set(parsed.value.map((entry) => entry.itemId));
+    const known = new Set((await db.select({ itemId: t.itemSpecs.itemId }).from(t.itemSpecs)).map((row) => row.itemId));
+    eraNames = eraCatalog.value.filter((entry) => !named.has(entry.itemId) && known.has(entry.itemId));
+  }
+
+  const write = async (tx: Transaction, entries: readonly CatalogEntry[], version: string) => {
+    for (let start = 0; start < entries.length; start += BATCH) {
       await tx
         .insert(t.itemNames)
-        .values(parsed.value.slice(start, start + BATCH).map((entry) => ({ ...entry, source: "wago", build: build.value, updatedAt: options.now })))
+        .values(entries.slice(start, start + BATCH).map((entry) => ({ ...entry, source: "wago", build: version, updatedAt: options.now })))
         .onConflictDoUpdate({
           target: t.itemNames.itemId,
           set: { name: sql`excluded.name`, quality: sql`excluded.quality`, build: sql`excluded.build`, updatedAt: sql`excluded.updated_at` },
           setWhere: sql`${t.itemNames.source} = 'wago'`,
         });
     }
+  };
+  const removed = await db.transaction(async (tx) => {
+    await write(tx, parsed.value, build.value);
+    if (eraNames !== null && eraBuild !== null) await write(tx, eraNames, eraBuild);
+    const stale =
+      eraNames !== null && eraBuild !== null
+        ? sql`${t.itemNames.build} <> ${build.value} and ${t.itemNames.build} <> ${eraBuild}`
+        : sql`${t.itemNames.build} <> ${build.value} and ${t.itemNames.build} not like ${`${ERA_PREFIX}%`}`;
     const gone = await tx
       .delete(t.itemNames)
-      .where(sql`${t.itemNames.source} = 'wago' and ${t.itemNames.build} <> ${build.value}`)
+      .where(sql`${t.itemNames.source} = 'wago' and ${stale}`)
       .returning({ itemId: t.itemNames.itemId });
     return gone.length;
   });
   // Les pages de l'économie nomment les objets : leur contexte gardé en mémoire est périmé.
   invalidateEconomyCache();
-  return { ok: true, build: build.value, count: parsed.value.length, removed };
+  return { ok: true, build: build.value, count: parsed.value.length + (eraNames?.length ?? 0), removed };
 }
 
 type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
@@ -232,7 +264,8 @@ export async function catalogSummary(db: Database): Promise<Record<"wago" | "cli
     .select({
       source: t.itemNames.source,
       count: sql<number>`count(*)::int`,
-      build: sql<string | null>`max(${t.itemNames.build})`,
+      // Version de WoW Forever : celle des noms de Classic Era (« era:… ») n'est pas la version importée.
+      build: sql<string | null>`max(${t.itemNames.build}) filter (where ${t.itemNames.build} not like ${`${ERA_PREFIX}%`})`,
       updatedAt: sql<Date | null>`max(${t.itemNames.updatedAt})`,
     })
     .from(t.itemNames)
