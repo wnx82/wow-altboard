@@ -150,13 +150,20 @@ Chaque PC a son propre fichier. Pour un personnage et un sort, la fin **la plus 
 une utilisation plus récente donne toujours une fin plus tardive. Un fichier plus ancien ne peut
 donc jamais effacer une recharge connue.
 
+Exception : une fin **déjà passée à l'écriture du fichier**, plus tardive que la fin connue mais de
+moins que la durée apprise, est écartée (ni état, ni utilisation, ni notification). Une nouvelle
+utilisation commence après la fin connue et finit donc au moins une durée plus tard. Craft Tracker
+2.1.1 produit de telles fins : à une fin de combat pendant le temps de recharge global, il prend ce
+temps pour la recharge d'une recette prête et ramène sa fin à « maintenant » (constaté le
+2026-12-10). Sans fin connue ou sans durée apprise, la fin est gardée.
+
 ### Durée apprise
 
 `duration_seconds` = plus grand écart observé entre la fin d'une recharge et l'écriture du fichier qui
 la contient. C'est une borne basse de la vraie durée, atteinte quand le fichier est écrit juste après
 le craft. Un fichier écrit en fin de recharge la sous-estime beaucoup (70 minutes pour une étoffe
 lunaire de plusieurs jours) : elle n'est donc qu'affichée (« recharge d'au moins… »), jamais
-utilisée dans un calcul.
+utilisée dans un calcul. Seule exception, en borne basse : écarter une fin impossible (voir plus haut).
 
 ### Cycle observé
 

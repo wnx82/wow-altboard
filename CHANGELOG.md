@@ -4,6 +4,18 @@ Deux versions, chacune en SemVer : le **site** (`web/package.json`) et l'**agent
 (`agent/Directory.Build.props`, étiquette `agent-vX.Y.Z` pour une release). Le pied de page du
 tableau de bord affiche les deux. Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## Site 0.50.1 — 2026-12-11
+
+Correction de la synchronisation Craft Tracker. Pas de migration.
+
+### Corrigé
+
+- Craft Tracker 2.1.1 ramène à « maintenant » la fin d'un cooldown déjà prêt quand le personnage
+  sort d'un combat pendant le temps de recharge global. Le site prenait cette fin pour une nouvelle
+  utilisation : craft fantôme dans l'historique et notification « disponible » envoyée une deuxième
+  fois (étoffe lunaire, 2026-12-10). Une fin déjà passée à l'écriture du fichier, plus tardive que
+  la fin connue mais de moins que la durée apprise, est maintenant écartée.
+
 ## Site 0.50.0 — 2026-12-10
 
 Les vues de la section BiS accessibles dès la première demande, et les recherches d'objets qui

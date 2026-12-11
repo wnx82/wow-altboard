@@ -131,6 +131,8 @@ export async function applyCraftTracker(tx: DatabaseOrTransaction, account: Acco
     const known = latest.get(key);
     if (!known || entry.expiresAt > known.expiresAt) latest.set(key, entry);
   }
+  await dropImpossibleEnds(tx, latest, groupOf, observedAt);
+  if (latest.size === 0) return warnings;
   await tx
     .insert(t.characterCooldowns)
     .values(
@@ -202,6 +204,46 @@ export async function applyCraftTracker(tx: DatabaseOrTransaction, account: Acco
 
   if (uses > 0) await tx.update(t.cooldownImports).set({ usesCreated: uses }).where(eq(t.cooldownImports.id, created.id));
   return warnings;
+}
+
+/**
+ * Retire de `latest` les fins qu'aucune nouvelle utilisation ne peut expliquer : déjà passées à l'écriture
+ * du fichier, plus tardives que la fin connue pour ce personnage et ce sort, mais de moins que la durée
+ * apprise (borne basse de la vraie durée). Une nouvelle utilisation commence après la fin connue et
+ * finit donc au moins une durée plus tard. Craft Tracker 2.1.1 en produit à chaque fin de combat
+ * pendant le temps de recharge global, quand la recette est prête : il prend ce temps pour la recharge
+ * de la recette et ramène la fin à « maintenant » (constaté le 2026-12-10 : étoffe lunaire prête
+ * depuis 9 h, annoncée de nouveau le soir et comptée deux fois). La fin connue reste, sans nouvelle
+ * utilisation ni nouvelle notification. Sans fin connue ou sans durée apprise, rien ne prouve l'erreur :
+ * la fin est gardée.
+ */
+async function dropImpossibleEnds(tx: DatabaseOrTransaction, latest: Map<string, Entry>, groupOf: ReadonlyMap<number, number>, observedAt: Date): Promise<void> {
+  const past = [...latest.values()].filter((entry) => entry.expiresAt <= observedAt);
+  if (past.length === 0) return;
+  const [known, durations] = await Promise.all([
+    tx
+      .select({ characterId: t.characterCooldowns.characterId, spellId: t.characterCooldowns.spellId, expiresAt: t.characterCooldowns.expiresAt })
+      .from(t.characterCooldowns)
+      .where(
+        and(
+          inArray(t.characterCooldowns.characterId, [...new Set(past.map((entry) => entry.characterId))]),
+          inArray(t.characterCooldowns.spellId, [...new Set(past.map((entry) => entry.spellId))]),
+        ),
+      ),
+    tx
+      .select({ id: t.cooldownGroups.id, duration: t.cooldownGroups.durationSeconds })
+      .from(t.cooldownGroups)
+      .where(inArray(t.cooldownGroups.id, [...new Set(past.map((entry) => groupOf.get(entry.spellId)!))])),
+  ]);
+  const knownEnd = new Map(known.map((row) => [`${row.characterId}:${row.spellId}`, row.expiresAt]));
+  const durationOf = new Map(durations.map((row) => [row.id, row.duration]));
+  for (const entry of past) {
+    const key = `${entry.characterId}:${entry.spellId}`;
+    const end = knownEnd.get(key);
+    const duration = durationOf.get(groupOf.get(entry.spellId)!);
+    if (!end || entry.expiresAt <= end || duration == null) continue;
+    if ((entry.expiresAt.getTime() - end.getTime()) / 1000 < duration - USE_TOLERANCE_SECONDS) latest.delete(key);
+  }
 }
 
 /**

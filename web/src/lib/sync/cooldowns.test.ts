@@ -283,6 +283,40 @@ describe("cooldowns Craft Tracker", () => {
     assert.equal(parse({ label: "Rien", expires: unix(NOW) }), false);
   });
 
+  test("Craft Tracker 2.1.1 : une fin ramenée à l'heure d'un combat ne remplace pas la recharge connue", async () => {
+    await sync(payload(FRENCH));
+    const later = (hours: number) => new Date(FILE_AT.getTime() + hours * HOUR * 1000);
+
+    // Fichier écrit 30 h après : la transmutation (23 h, prête depuis 7 h) ramenée à la fin d'un combat.
+    // L'étoffe lunaire, sans durée apprise, rien ne prouve l'erreur : sa fin est gardée.
+    const bumped = await sync(
+      payload(
+        {
+          [ELODIE]: [
+            { label: "Transmutation", spellId: 17187, expires: unix(later(29)) },
+            { label: "Étoffe lunaire", spellId: 18560, expires: unix(later(29)) },
+          ],
+        },
+        { hash: "g", fileAt: later(30) },
+      ),
+      new Date(later(30).getTime() + 60_000),
+    );
+    assert.deepEqual([bumped.cooldownImports, bumped.cooldownUses], [1, 1]);
+    assert.deepEqual((await state()).slice(0, 2), [
+      [ELODIE, 17187, unix(FILE_AT) + 23 * HOUR],
+      [ELODIE, 18560, unix(later(29))],
+    ]);
+    assert.equal(await count(t.cooldownUses), 4);
+
+    // Une vraie utilisation finit au moins une durée après la fin connue : comptée, même vue après coup.
+    const real = await sync(
+      payload({ [ELODIE]: [{ label: "Transmutation", spellId: 17187, expires: unix(later(47)) }] }, { hash: "h", fileAt: later(48) }),
+      new Date(later(48).getTime() + 60_000),
+    );
+    assert.deepEqual([real.cooldownImports, real.cooldownUses], [1, 1]);
+    assert.deepEqual((await state())[0], [ELODIE, 17187, unix(later(47))]);
+  });
+
   test("la durée apprise ne fait que croître", async () => {
     await sync(payload(FRENCH));
     await sync(payload({ [ELODIE]: [{ label: "Transmutation", spellId: 17187, expires: unix(FILE_AT) + 23 * HOUR }] }, { hash: "f", fileAt: new Date(FILE_AT.getTime() + 5 * HOUR * 1000) }));
