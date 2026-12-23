@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ClassAvatar, FactionBadge, GameIcon, Meter, Money, StatTile } from "@/components/ui";
 import { maxLevelPlaytime } from "@/lib/dashboard/level-times";
 import type { CharacterDetail, CharacterLink } from "@/lib/dashboard/queries";
+import { formatPlayHours, timeToMax, timeToMaxDetail, type Pace } from "@/lib/dashboard/time-to-max";
 import { classIconUrl } from "@/lib/wow/icons";
 import { classKey, classLabel, formatDateTime, formatDuration, formatInteger, formatItemLevel, formatRelative, MAX_LEVEL, progressPercent } from "@/lib/wow/format";
 import { estimateRest, formatRest, REST_CAP, restDetail } from "@/lib/wow/rest";
@@ -65,16 +66,20 @@ export function CharacterHero({ character, neighbors, now }: { character: Charac
   );
 }
 
-export function OverviewTiles({ character, now }: { character: CharacterDetail; now: Date }) {
+/** Tuiles sur une ligne en grand écran ; à huit, deux lignes de quatre. */
+const TILE_COLUMNS: Record<number, string> = { 6: "xl:grid-cols-6", 7: "xl:grid-cols-7", 8: "xl:grid-cols-4" };
+
+export function OverviewTiles({ character, now, pace }: { character: CharacterDetail; now: Date; pace: Pace | null }) {
   const totalPlayed = character.playtime?.totalSeconds ?? null;
   const atMaxLevel = character.level !== null && character.level >= MAX_LEVEL;
   const rest = estimateRest(character, now);
+  const remaining = timeToMax(character, pace, rest);
   const maxLevel = maxLevelPlaytime(character.playtime, character.level);
   const measured = character.playtime?.measuredAt ? `Relevé ${formatRelative(character.playtime.measuredAt, now)}` : null;
   return (
     <section
       aria-label="Vue générale"
-      className={`mt-6 grid grid-cols-2 gap-3 md:grid-cols-3 ${totalPlayed === null ? "xl:grid-cols-6" : "xl:grid-cols-7"}`}
+      className={`mt-6 grid grid-cols-2 gap-3 md:grid-cols-3 ${TILE_COLUMNS[6 + (totalPlayed === null ? 0 : 1) + (remaining === null ? 0 : 1)]}`}
     >
       <StatTile
         label="Niveau"
@@ -116,6 +121,7 @@ export function OverviewTiles({ character, now }: { character: CharacterDetail; 
           hint={[maxLevel && `dont ${formatDuration(maxLevel.playedSeconds)} au niveau ${MAX_LEVEL}`, measured].filter(Boolean).join(" · ") || undefined}
         />
       )}
+      {remaining && pace && <StatTile label={`Jusqu'au ${MAX_LEVEL}`} value={formatPlayHours(remaining.seconds)} hint={timeToMaxDetail(remaining, pace)} />}
       <StatTile
         label="Sacs"
         value={character.bagSlotsUsed === null ? "—" : `${character.bagSlotsUsed} / ${character.bagSlotsTotal ?? "—"}`}

@@ -6,7 +6,8 @@ import { MainNav } from "./main-nav";
 
 // Cadre du tableau de bord : lien d'évitement, en-tête (menu, recherche, déconnexion), contenu et
 // pied de page. Partagé par le layout du tableau de bord et par la page 404 de l'application, qui
-// n'est pas rendue dans ce layout. Ne vérifie aucune session : l'appelant l'a déjà lue.
+// n'est pas rendue dans ce layout. Ne vérifie aucune session : l'appelant l'a déjà lue, avec les pages
+// épinglées de ce compte.
 
 // Versions figées à la construction (next.config.ts). Une valeur absente n'est pas affichée : le
 // commit et la version de l'agent manquent quand l'image est construite sans le dépôt.
@@ -17,7 +18,7 @@ const versions = [
   process.env.WOW_AGENT_VERSION && `Agent AltBoardSync ${process.env.WOW_AGENT_VERSION}`,
 ].filter((entry): entry is string => Boolean(entry));
 
-export function DashboardShell({ email, children }: { email: string; children: React.ReactNode }) {
+export function DashboardShell({ email, pins, children }: { email: string; pins: string[]; children: React.ReactNode }) {
   return (
     <div className="flex min-h-dvh flex-col">
       <a href="#contenu" className="skip-link">
@@ -31,11 +32,12 @@ export function DashboardShell({ email, children }: { email: string; children: R
             <span className="hidden sm:inline">WoW </span>AltBoard
           </Link>
           {/* Pages groupées en listes déroulantes : l'en-tête tient sur une ligne à toutes les largeurs. */}
-          <MainNav />
+          <MainNav pins={pins} />
           <GlobalSearch basePath={process.env.WOW_BASE_PATH ?? ""} />
           <form action={logoutAction} className="flex flex-none items-center gap-3">
-            <span className="hidden text-xs text-faint lg:inline">{email}</span>
-            <button className="button" type="submit" aria-label="Se déconnecter" title="Se déconnecter">
+            {/* Avec des pages épinglées, l'adresse leur laisse la place : elle reste dans l'infobulle du bouton. */}
+            {pins.length === 0 && <span className="hidden text-xs text-faint lg:inline">{email}</span>}
+            <button className="button" type="submit" aria-label="Se déconnecter" title={`Se déconnecter (${email})`}>
               <span className="hidden md:inline">Se déconnecter</span>
               <svg
                 className="md:hidden"

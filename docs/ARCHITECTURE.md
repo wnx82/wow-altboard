@@ -55,13 +55,14 @@ que le schéma du serveur. Toute décision métier (fraîcheur, historique) est 
 |---|---|
 | `src/db` | Schéma Drizzle (source unique), migrations SQL générées, garde-fou de cible |
 | `src/lib/sync` | Schéma Zod du document, traitement transactionnel, gestionnaire HTTP ; `inventory.ts` applique le bloc Baganator |
-| `src/lib/dashboard` | Lectures en nombre fixe de requêtes, historique, export, suppression d'un compte, actions serveur ; calculs purs testés sans base : bloc « À surveiller », or cumulé, temps de jeu, réputations comparées, personnages comparés, patrimoine, filtres des pages, classeurs de la vue affichée |
+| `src/lib/dashboard` | Lectures en nombre fixe de requêtes, historique, export, suppression d'un compte, actions serveur ; calculs purs testés sans base : bloc « À surveiller », or cumulé, temps de jeu, réputations comparées, personnages comparés, patrimoine, « Qui jouer maintenant » (`play-now.ts`), temps jusqu'au niveau 60 (`time-to-max.ts`), disposition de l'accueil, filtres des pages, classeurs de la vue affichée |
+| `src/lib/preferences` | Préférences d'affichage d'un compte du site : blocs de l'accueil, pages épinglées |
 | `src/lib/goals` | Objectifs par personnage : évaluation, modèles, tableau d'un modèle par personnage |
 | `src/lib/notebook` | Carnet d'un personnage : note libre et étiquettes |
 | `src/lib/checklists` | Listes à cocher chaque jour ou chaque semaine : périodes (heure de Bruxelles), tâches, coches |
 | `src/lib/auth` | Mots de passe scrypt, connexion par le jeton de Cloudflare Access, sessions en base, cookie, mot de passe redemandé avant une suppression définitive |
 | `src/lib/xlsx` | Écriture XLSX sans dépendance |
-| `src/lib/notify` | Notifications sortantes : réglages, événements relevés chaque minute (dont les cooldowns de métier, `cooldowns.ts`), envoi au webhook ([NOTIFICATIONS](NOTIFICATIONS.md)) |
+| `src/lib/notify` | Notifications sortantes : réglages, événements relevés chaque minute (dont les cooldowns de métier, `cooldowns.ts`, et le repos plein, `rested.ts`), envoi au webhook ([NOTIFICATIONS](NOTIFICATIONS.md)) |
 | `src/lib/read-tokens.ts` | Jetons de lecture (`wabr_`) de `GET /api/read/professions`, distincts des jetons d'agent ([SECURITY](SECURITY.md)) |
 | `src/lib/status` | État des serveurs de jeu : sonde TCP, moniteur périodique, historique ([SERVER-STATUS](SERVER-STATUS.md)) |
 | `src/lib/settings` | Page **Paramètres** : réglages en base, validation des saisies, réinitialisation des personnages |

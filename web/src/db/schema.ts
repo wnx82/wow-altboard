@@ -277,6 +277,9 @@ export const characters = pgTable(
     statsAt: ts("stats_at"),
     bagsAt: ts("bags_at"),
     bankAt: ts("bank_at"),
+    // Écriture du dernier fichier Craft Tracker qui cite ce personnage, même sans recharge en cours :
+    // un cooldown absent du fichier est alors « probablement disponible », pas « inconnu ».
+    craftTrackerAt: ts("craft_tracker_at"),
     contentHash: text("content_hash").notNull(),
     lastMachineId: bigint("last_machine_id", { mode: "number" }).references(() => machines.id),
     firstSeenAt: ts("first_seen_at").notNull().defaultNow(),
@@ -1792,6 +1795,8 @@ export const appSettings = pgTable(
     // Cooldowns de métier suivis (mis en avant, seuls notifiés), par sort ; un cooldown d'objet sous
     // l'opposé de l'objet. Null : étoffe lunaire et transmutation d'arcanite.
     watchedCooldownSpells: jsonb("watched_cooldown_spells").$type<number[]>(),
+    // Personnages dont le repos plein n'est pas annoncé. Null : aucun.
+    restAlertMuted: jsonb("rest_alert_muted").$type<number[]>(),
     // Rappel avant la fin d'une recharge suivie, en minutes. Null : 60.
     cooldownNoticeMinutes: smallint("cooldown_notice_minutes"),
     updatedAt: updatedAt(),
@@ -1822,6 +1827,9 @@ export const notificationState = pgTable(
     cooldownNotices: jsonb("cooldown_notices").$type<Record<string, { ready?: string; soon?: string; idle?: string }>>(),
     // Jour (AAAA-MM-JJ, Bruxelles) du dernier résumé quotidien des cooldowns traité.
     lastCooldownDigest: text("last_cooldown_digest"),
+    // Personnages au repos plein lors du dernier passage. Null : pas encore relevés ; le passage suivant
+    // les prend tels quels, sans rien annoncer.
+    restedCharacters: jsonb("rested_characters").$type<number[]>(),
     updatedAt: updatedAt(),
   },
   (t) => [check("notification_state_single_row_check", sql`${t.id} = 1`)],
@@ -1839,6 +1847,10 @@ export const adminUsers = pgTable("admin_users", {
   createdAt: createdAt(),
   updatedAt: updatedAt(),
   lastLoginAt: ts("last_login_at"),
+  // Accueil : ordre des blocs et blocs masqués. Null : disposition d'origine.
+  homeLayout: jsonb("home_layout").$type<{ order: string[]; hidden: string[] }>(),
+  // Pages épinglées dans l'en-tête, dans l'ordre. Null : aucune.
+  pinnedPages: jsonb("pinned_pages").$type<string[]>(),
 });
 
 // Session : seul le SHA-256 de l'identifiant de session est stocké.

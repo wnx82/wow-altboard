@@ -317,6 +317,15 @@ describe("cooldowns Craft Tracker", () => {
     assert.deepEqual((await state())[0], [ELODIE, 17187, unix(later(47))]);
   });
 
+  test("un personnage cité par le fichier est suivi, même sans recharge ; un fichier plus ancien ne recule pas la date", async () => {
+    const seen = async () => (await database.db.select({ guid: t.characters.guid, at: t.characters.craftTrackerAt }).from(t.characters)).filter((row) => row.at !== null).map((row) => [row.guid, row.at!.toISOString()]);
+    await sync(payload({ [ELODIE]: [] }));
+    assert.deepEqual(await seen(), [[ELODIE, FILE_AT.toISOString()]]);
+    const older = new Date(FILE_AT.getTime() - 5 * HOUR * 1000);
+    await sync(payload({ [ELODIE]: [] }, { hash: "g", fileAt: older }));
+    assert.deepEqual(await seen(), [[ELODIE, FILE_AT.toISOString()]]);
+  });
+
   test("la durée apprise ne fait que croître", async () => {
     await sync(payload(FRENCH));
     await sync(payload({ [ELODIE]: [{ label: "Transmutation", spellId: 17187, expires: unix(FILE_AT) + 23 * HOUR }] }, { hash: "f", fileAt: new Date(FILE_AT.getTime() + 5 * HOUR * 1000) }));

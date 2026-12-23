@@ -5,8 +5,8 @@ import { stateOf } from "./view";
 // Centre de production : qui connecter, quoi lancer, quoi récupérer ou acheter. Fonctions pures,
 // sans base de données : la page leur passe les lignes du tableau des cooldowns, les stocks et les prix.
 
-/** Recharge terminée : disponible, disponibilité estimée, ou disponible sans les composants. */
-export const ACTIONABLE = new Set(["ready", "estimated", "missing"]);
+/** Recharge terminée : disponible, disponibilité estimée ou probable, ou disponible sans les composants. */
+export const ACTIONABLE = new Set(["ready", "estimated", "likely", "missing"]);
 
 export type Holder = { characterId: number; name: string; realm: string; faction: string | null; quantity: number };
 

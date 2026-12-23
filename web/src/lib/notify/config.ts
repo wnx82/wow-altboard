@@ -5,16 +5,16 @@ import { appSettings } from "@/db/schema";
 // Réglages des notifications sortantes (page Paramètres) : webhook, jeton, événements envoyés et
 // délai au-delà duquel un PC muet est signalé. Rangés dans la ligne des réglages du site.
 
-export const NOTIFY_EVENTS = ["level", "goal", "server", "silent", "price", "weekly", "cooldownReady", "cooldownSoon", "cooldownIdle", "cooldownDaily"] as const;
+export const NOTIFY_EVENTS = ["level", "goal", "server", "silent", "price", "rested", "weekly", "cooldownReady", "cooldownSoon", "cooldownIdle", "cooldownDaily"] as const;
 export type NotifyEventKey = (typeof NOTIFY_EVENTS)[number];
 
 /** Cooldowns de métier (Craft Tracker). */
 export const COOLDOWN_EVENTS = ["cooldownReady", "cooldownSoon", "cooldownIdle", "cooldownDaily"] as const satisfies readonly NotifyEventKey[];
 /**
  * Événements à cocher soi-même : absents quand aucune liste n'a été enregistrée, pour qu'une mise à
- * jour du site n'envoie pas d'elle-même des notifications de cooldowns, parfois nombreuses.
+ * jour du site n'envoie pas d'elle-même des notifications de cooldowns ou de repos, parfois nombreuses.
  */
-export const OPT_IN_EVENTS: ReadonlySet<NotifyEventKey> = new Set(COOLDOWN_EVENTS);
+export const OPT_IN_EVENTS: ReadonlySet<NotifyEventKey> = new Set([...COOLDOWN_EVENTS, "rested"]);
 
 export const NOTIFY_EVENT_LABELS: Record<NotifyEventKey, string> = {
   level: "Niveau gagné",
@@ -22,6 +22,7 @@ export const NOTIFY_EVENT_LABELS: Record<NotifyEventKey, string> = {
   server: "Serveur de jeu de nouveau en ligne",
   silent: "PC muet depuis plusieurs jours",
   price: "Alerte de prix déclenchée",
+  rested: "Repos plein (150 %) d'un personnage",
   weekly: "Rapport hebdomadaire (lundi matin)",
   cooldownReady: "Cooldown suivi disponible",
   cooldownSoon: "Rappel avant la fin d'un cooldown suivi (délai réglable)",

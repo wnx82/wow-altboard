@@ -4,6 +4,43 @@ Deux versions, chacune en SemVer : le **site** (`web/package.json`) et l'**agent
 (`agent/Directory.Build.props`, étiquette `agent-vX.Y.Z` pour une release). Le pied de page du
 tableau de bord affiche les deux. Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## Site 0.52.0 — 2026-12-23
+
+Qui jouer maintenant, temps jusqu'au niveau 60, repos partout, accueil et menus à sa main. Migration
+`0034_play_now` (ajouts seuls).
+
+### Ajouté
+
+- **Qui jouer maintenant**, en tête de l'accueil : les personnages à connecter en premier et pourquoi.
+  Cooldown disponible (un cooldown suivi compte double), repos élevé ou plein, courrier qui expire,
+  tâche du jour ou de la semaine, sacs pleins. Chaque raison mène à la page concernée.
+- **Jusqu'au niveau 60** : temps de jeu restant, sur la fiche et la page Niveaux. Estimé au rythme
+  médian des niveaux mesurés par Allemano Ledger sur tous les personnages, à partir du niveau 10,
+  appliqué à l'expérience que demande chaque niveau. L'infobulle dit ce que le repos épargne au mieux.
+- **Notification « Repos plein »** quand un personnage atteint 150 % de repos, une fois par repos. À
+  cocher soi-même dans Paramètres → Notifications ; coupée personnage par personnage dans la section
+  Repos plein ([NOTIFICATIONS](docs/NOTIFICATIONS.md)).
+- **Accueil personnalisable** : bouton « Personnaliser », ordre et visibilité des dix blocs. Le choix
+  suit le compte sur tous ses appareils.
+- **Pages épinglées** : l'étoile à côté de chaque page du menu, cinq au plus. Lien direct dans
+  l'en-tête, autant que la place le permet ; une étoile y ouvre la liste complète s'il en manque.
+- **Repos** sur la page Niveaux, la page Comparer et dans l'export Excel (trois colonnes ajoutées en
+  fin de feuille Personnages : aucune colonne existante ne bouge).
+
+### Modifié
+
+- Menus : les pages sont réunies par usage à l'intérieur de chaque groupe.
+- Cooldown jamais relevé chez un personnage que Craft Tracker suit : « Probablement disponible » au
+  lieu de « État inconnu », sauf si une autre recharge du même métier est relevée (les transmutations
+  partagent la leur). Jamais annoncé par une notification
+  ([CRAFTTRACKER-DATA-MODEL](docs/CRAFTTRACKER-DATA-MODEL.md)).
+- Un bloc masqué de l'accueil ne coûte pas sa lecture en base quand elle ne sert qu'à lui.
+
+### Corrigé
+
+- Entre 768 et 1023 px de large, le menu « Gestion » passait sous le bouton de recherche : le menu
+  unique du téléphone sert maintenant jusqu'à 1023 px.
+
 ## Site 0.51.0 — 2026-12-23
 
 Connexion sans saisie derrière Cloudflare Access, et repos de chaque personnage en pourcentage. Pas

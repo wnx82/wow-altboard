@@ -185,17 +185,18 @@ sont affichées comme estimations.
 | En recharge | Fin dans plus d'une heure | bleu |
 | Composants manquants | Disponible, mais aucune recette connue du groupe n'est faisable avec les sacs et la banque du personnage | rouge |
 | Disponibilité estimée | Fin passée, mais le personnage a été vu (AltBoard) après le dernier fichier Craft Tracker de son compte | gris |
+| Probablement disponible | Cooldown jamais relevé chez un personnage que Craft Tracker suit (cité par un fichier de moins de 7 jours, même sans recharge), et aucune autre recharge relevée dans le même métier (site 0.52.0). L'addon n'écrit une recharge que tant qu'elle court : terminée avant le premier relevé, elle n'a laissé aucune trace. Jamais annoncé par une notification | gris |
 | Données obsolètes | Dernier fichier Craft Tracker du compte plus vieux que 7 jours | gris |
-| État inconnu | Recette à cooldown connue (NaowhForever) jamais relevée par Craft Tracker. Les marquages de NaowhForever qui couvrent au moins 4 recettes, et plus de la moitié, d'un métier d'un personnage sont ignorés (site 0.42.0) : NaowhForever marque toute une fenêtre relevée pendant le temps de recharge global d'un craft, et ne retire jamais ce marquage | gris |
+| État inconnu | Recette à cooldown connue (NaowhForever) jamais relevée par Craft Tracker, chez un personnage qu'il ne suit pas, ou dont une autre recharge du même métier est relevée : les transmutations partagent la leur, et Craft Tracker n'en garde qu'une. Les marquages de NaowhForever qui couvrent au moins 4 recettes, et plus de la moitié, d'un métier d'un personnage sont ignorés (site 0.42.0) : NaowhForever marque toute une fenêtre relevée pendant le temps de recharge global d'un craft, et ne retire jamais ce marquage | gris |
 | Recette non apprise | Matrice des métiers seulement : le personnage pratique le métier du groupe, ses recettes de ce métier ont été relevées (NaowhForever) et aucune n'est de ce groupe. Sans relevé des recettes, la case reste vide | gris |
 
-Une absence d'information n'est jamais « disponible ».
+Une absence d'information n'est jamais « disponible », au mieux « probablement disponible ».
 
 ## Production et statistiques (site 0.40.0)
 
 Calculs dans `web/src/lib/professions`, fonctions pures testées à part du chargement :
 
-- **Plan du jour** (`production.ts`, `planProduction`) : cooldowns disponibles, estimés ou à
+- **Plan du jour** (`production.ts`, `planProduction`) : cooldowns disponibles, estimés, probables ou à
   composants manquants, regroupés par personnage, le plus rentable d'abord. Pour chaque action, les
   composants viennent du personnage, puis d'un autre personnage du **même royaume et du même camp**
   (envoi par la poste, le plus gros stock d'abord), sinon d'un achat. Le stock est réservé au fil du

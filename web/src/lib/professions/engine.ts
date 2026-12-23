@@ -1,7 +1,7 @@
 // Moteur des cooldowns de métier : fonctions pures, sans base ni horloge implicite (voir
 // docs/CRAFTTRACKER-DATA-MODEL.md). Une absence d'information n'est jamais « disponible ».
 
-export type CooldownState = "ready" | "soon" | "cooldown" | "missing" | "estimated" | "stale" | "unknown" | "not-learned";
+export type CooldownState = "ready" | "soon" | "cooldown" | "missing" | "estimated" | "likely" | "stale" | "unknown" | "not-learned";
 
 export const STATE_LABELS: Record<CooldownState, string> = {
   ready: "Disponible",
@@ -9,6 +9,7 @@ export const STATE_LABELS: Record<CooldownState, string> = {
   cooldown: "En recharge",
   missing: "Composants manquants",
   estimated: "Disponibilité estimée",
+  likely: "Probablement disponible",
   stale: "Données obsolètes",
   unknown: "État inconnu",
   "not-learned": "Recette non apprise",
@@ -21,13 +22,14 @@ export const STATE_TONES: Record<CooldownState, "ok" | "warn" | "info" | "danger
   cooldown: "info",
   missing: "danger",
   estimated: "muted",
+  likely: "muted",
   stale: "muted",
   unknown: "muted",
   "not-learned": "muted",
 };
 
 /** Ordre d'affichage par défaut : ce qui se fait maintenant d'abord. */
-export const STATE_ORDER: CooldownState[] = ["ready", "missing", "estimated", "soon", "cooldown", "stale", "unknown", "not-learned"];
+export const STATE_ORDER: CooldownState[] = ["ready", "missing", "estimated", "likely", "soon", "cooldown", "stale", "unknown", "not-learned"];
 
 export type EngineOptions = {
   /** En deçà, une recharge en cours est « bientôt disponible ». */
@@ -49,6 +51,12 @@ export type CooldownFacts = {
   trackerSeenAt: Date | null;
   /** Dernière apparition du personnage en jeu, selon AltBoard. */
   characterSeenAt: Date | null;
+  /**
+   * Personnage cité par un fichier Craft Tracker, même sans recharge, et sans autre recharge relevée dans
+   * le même métier (elle pourrait être partagée). L'addon n'écrit une recharge que tant qu'elle court :
+   * une fois terminée avant le premier relevé, il n'en reste aucune trace.
+   */
+  tracked?: boolean;
   reagents: ReagentStatus;
 };
 
@@ -57,8 +65,11 @@ export type CooldownFacts = {
  * l'heure que par l'âge du fichier Craft Tracker.
  */
 export function settledState(facts: CooldownFacts, now: Date, options: EngineOptions = DEFAULT_ENGINE_OPTIONS): CooldownState {
-  if (facts.expiresAt === null) return "unknown";
-  if (facts.trackerSeenAt === null || now.getTime() - facts.trackerSeenAt.getTime() > options.staleSeconds * 1000) return "stale";
+  const stale = facts.trackerSeenAt === null || now.getTime() - facts.trackerSeenAt.getTime() > options.staleSeconds * 1000;
+  // Jamais relevée chez un personnage que Craft Tracker suit : sans doute prête. Pas une certitude :
+  // l'addon ne voit un cooldown qu'à l'ouverture du métier ou au craft.
+  if (facts.expiresAt === null) return facts.tracked && !stale ? "likely" : "unknown";
+  if (facts.trackerSeenAt === null || stale) return "stale";
   // Joué après le dernier fichier Craft Tracker et après la fin de la recharge : il a pu s'en servir
   // sur un PC dont le fichier n'est pas arrivé. Joué avant la fin, il ne le pouvait pas.
   const seen = facts.characterSeenAt?.getTime();
@@ -69,8 +80,7 @@ export function settledState(facts: CooldownFacts, now: Date, options: EngineOpt
 
 /** État à l'instant donné : une recharge en cours est certaine, quel que soit l'âge des données. */
 export function cooldownState(facts: CooldownFacts, now: Date, options: EngineOptions = DEFAULT_ENGINE_OPTIONS): CooldownState {
-  if (facts.expiresAt === null) return "unknown";
-  return liveState(facts.expiresAt.getTime(), settledState(facts, now, options), now.getTime(), options.soonSeconds);
+  return liveState(facts.expiresAt?.getTime() ?? null, settledState(facts, now, options), now.getTime(), options.soonSeconds);
 }
 
 /** État recalculé côté navigateur à chaque seconde : fin de recharge, état une fois terminée. */

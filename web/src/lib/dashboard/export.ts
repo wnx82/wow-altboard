@@ -5,11 +5,18 @@ import { evaluateGoal, formatProgress, KIND_SPECS, readKind, readParams } from "
 import { loadGoalFacts } from "@/lib/goals/store";
 import { brusselsDay, classLabel, progressPercent, QUALITY_LABELS, REACTION_LABELS, SLOT_LABELS } from "@/lib/wow/format";
 import { buildWorkbook, type Sheet } from "@/lib/xlsx/workbook";
-import { getOverview, listAccounts, listCharacters, listMachines } from "./queries";
+import { estimateRest } from "@/lib/wow/rest";
+import { getOverview, listAccounts, listCharacters, listMachines, type CharacterListItem } from "./queries";
 
 // L'export est une photographie de la base : PostgreSQL reste la source, pas le classeur.
 
 const gold = (copper: number | null) => (copper === null ? null : copper / 10_000);
+
+/** Repos à la dernière donnée, puis estimé à l'heure de l'export ; vide au niveau maximum. */
+function restCells(character: CharacterListItem, now: Date): (number | null)[] {
+  const rest = estimateRest(character, now);
+  return rest === null ? [null, null, null] : [rest.recorded, rest.low, rest.high];
+}
 
 export function exportFileName(now: Date): string {
   return `AltBoard-export-${brusselsDay(now)}.xlsx`;
@@ -85,10 +92,11 @@ export async function buildExport(db: Database, now: Date): Promise<Buffer> {
         { header: "Niveau d'objet", width: 14 }, { header: "Or (po)", width: 12 }, { header: "Or (cuivre)", width: 13 }, { header: "Guilde", width: 26 },
         { header: "Zone", width: 28 }, { header: "Compte", width: 20 }, { header: "PC", width: 22 }, { header: "Dernière donnée AltBoard", width: 24 },
         { header: "Dernière synchronisation", width: 24 }, { header: "Masqué dans l'addon", width: 20 },
+        { header: "Repos relevé (%)", width: 16 }, { header: "Repos estimé, au moins (%)", width: 25 }, { header: "Repos estimé, au plus (%)", width: 24 },
       ],
       rows: characters.map((c) => [
         c.name, c.realm, c.faction, classLabel(c.class), c.race, c.level, c.xp, c.xpMax, c.itemLevel, gold(c.moneyCopper), c.moneyCopper, c.guild, c.zone,
-        c.account.label, c.machines.map((m) => m.label).join(", "), new Date(c.sourceLastSeenAt), new Date(c.lastSyncAt), c.hidden ? "oui" : "non",
+        c.account.label, c.machines.map((m) => m.label).join(", "), new Date(c.sourceLastSeenAt), new Date(c.lastSyncAt), c.hidden ? "oui" : "non", ...restCells(c, now),
       ]),
     },
     {

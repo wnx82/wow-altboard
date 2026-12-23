@@ -250,7 +250,8 @@ export function CooldownBoard({
           </ScrollRegion>
           <p className="mt-2 text-xs text-faint">
             Heures de Bruxelles. Une recharge en cours est certaine ; « disponible » suppose que le personnage ne s&apos;en est pas servi depuis le dernier fichier
-            Craft Tracker reçu (« disponibilité estimée » sinon). Bénéfice : vente nette (commission déduite) moins la valeur marchande des composants, même
+            Craft Tracker reçu (« disponibilité estimée » sinon). « Probablement disponible » : Craft Tracker suit ce personnage et n&apos;a relevé aucune
+            recharge en cours ; ouvrez la fenêtre du métier en jeu pour en être sûr. Bénéfice : vente nette (commission déduite) moins la valeur marchande des composants, même
             récoltés.
           </p>
         </>

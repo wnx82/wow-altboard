@@ -71,7 +71,7 @@ export function filterRows(rows: readonly CooldownRow[], filter: BoardFilter, no
       case "cooling":
         return cooling(state);
       case "attention":
-        return state === "missing" || state === "estimated" || state === "stale" || state === "unknown";
+        return state === "missing" || state === "estimated" || state === "likely" || state === "stale" || state === "unknown";
       default:
         return true;
     }

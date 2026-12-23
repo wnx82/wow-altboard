@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { TokenForm } from "@/components/admin-forms";
 import { EconomySettingsForm, ItemNamesImportForm } from "@/components/economy-forms";
-import { NotifySettingsForm, NotifyTestForm } from "@/components/notify-forms";
+import { NotifySettingsForm, NotifyTestForm, RestAlertForm, type RestAlertChoice } from "@/components/notify-forms";
 import { ResetCharactersForm, StatusSettingsForm } from "@/components/settings-forms";
 import { PageHeader, SectionTitle } from "@/components/ui";
 import { WatchedCooldownsForm, type WatchedChoice } from "@/components/watched-cooldowns-form";
@@ -10,7 +10,9 @@ import { requireSession } from "@/lib/auth/session";
 import { todayInBrussels } from "@/lib/economy/days";
 import { importItemNamesAction, saveEconomySettingsAction } from "@/lib/economy/actions";
 import { catalogSummary } from "@/lib/economy/item-names";
-import { saveNotifySettingsAction, sendTestNotificationAction } from "@/lib/notify/actions";
+import { listCharacters } from "@/lib/dashboard/queries";
+import { saveNotifySettingsAction, saveRestAlertAction, sendTestNotificationAction } from "@/lib/notify/actions";
+import { canAnnounceRest, readRestMuted } from "@/lib/notify/rested";
 import { createReadTokenAction, revokeReadTokenAction } from "@/lib/read-token-actions";
 import { listReadTokens } from "@/lib/read-tokens";
 import { maskUrl, MAX_SILENT_DAYS, NOTIFY_EVENT_LABELS, NOTIFY_EVENTS, readNotifySettings } from "@/lib/notify/config";
@@ -23,6 +25,7 @@ import { readSettings } from "@/lib/settings/store";
 import { DEFAULT_LABEL, formatTarget, MAX_LABEL_LENGTH, MAX_TARGETS, type ServiceKey } from "@/lib/status/config";
 import { syncStatusRuntime } from "@/lib/status/runtime";
 import { formatDateTime, formatInteger, formatRelative } from "@/lib/wow/format";
+import { estimateRest, formatRest } from "@/lib/wow/rest";
 
 export const metadata: Metadata = { title: "Paramètres" };
 
@@ -30,7 +33,7 @@ export default async function SettingsPage() {
   await requireSession();
   const db = getDatabase();
   const now = new Date();
-  const [{ config }, settings, summary, catalog, notify, readTokens, watched, cooldownBoard] = await Promise.all([
+  const [{ config }, settings, summary, catalog, notify, readTokens, watched, cooldownBoard, characters, restMuted] = await Promise.all([
     syncStatusRuntime(),
     readSettings(db),
     characterSummary(db),
@@ -40,7 +43,21 @@ export default async function SettingsPage() {
     readWatchedCooldowns(db),
     // Sans personnage : les cooldowns connus seulement, sans prix ni état (aucune lecture du marché).
     loadCooldownBoard(db, [], now),
+    listCharacters(db),
+    readRestMuted(db),
   ]);
+  const restChoices: RestAlertChoice[] = characters.filter(canAnnounceRest).map((character) => {
+    const rest = estimateRest(character, now);
+    return {
+      id: character.id,
+      name: character.name,
+      class: character.class,
+      level: character.level,
+      account: character.account.label,
+      rest: rest && formatRest(rest),
+      announced: !restMuted.includes(character.id),
+    };
+  });
   const watchedChoices = cooldownChoices(cooldownBoard.groups, watched.spells);
   const cooldownNotices = (["cooldownSoon", "cooldownReady"] as const).filter((key) => notify.url !== null && notify.events.includes(key));
   const readUrl = `${(process.env.WOW_APP_ORIGIN ?? "").replace(/\/$/, "")}${process.env.WOW_BASE_PATH ?? ""}/api/read/professions`;
@@ -120,6 +137,24 @@ export default async function SettingsPage() {
             />
           </div>
         </section>
+
+        {restChoices.length > 0 && (
+          <section aria-label="Repos plein" id="repos-plein" className="scroll-mt-24">
+            <SectionTitle aside={`${restChoices.filter((choice) => choice.announced).length} sur ${restChoices.length}`}>Repos plein</SectionTitle>
+            <div className="panel p-5">
+              <p className="mb-4 text-sm text-muted">
+                Une notification quand un personnage atteint 150 % de repos : au-delà, attendre ne lui rapporte plus rien. Une fois par repos, du niveau 10
+                au niveau 59.{" "}
+                {notify.url === null
+                  ? "Enregistrez d'abord un webhook dans Notifications."
+                  : notify.events.includes("rested")
+                    ? "Cette notification est active."
+                    : "Cochez « Repos plein (150 %) d'un personnage » dans Notifications pour la recevoir."}
+              </p>
+              <RestAlertForm action={saveRestAlertAction} choices={restChoices} />
+            </div>
+          </section>
+        )}
 
         <section aria-label="Accès en lecture">
           <SectionTitle aside={`${readTokens.filter((token) => !token.revokedAt).length} jeton${readTokens.filter((token) => !token.revokedAt).length > 1 ? "s" : ""} actif${readTokens.filter((token) => !token.revokedAt).length > 1 ? "s" : ""}`}>

@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import Link from "next/link";
+import { Fragment } from "react";
 import { ArtBackdrop } from "@/components/art-backdrop";
 import { ChampionPodium } from "@/components/champion-podium";
 import { CooldownBoard, type ProfessionCount } from "@/components/cooldown-board";
 import { CharacterBrowser } from "@/components/character-browser";
 import { Confidence, ItemName, OwnedStock } from "@/components/economy";
+import { HomeCustomize } from "@/components/home-customize";
+import { PlayNowPanel } from "@/components/play-now";
 import { ServerStatusChips, ServerStatusTiles } from "@/components/server-status";
 import { TrendChart, type TrendPoint } from "@/components/trend-chart";
 import { Money, StatTile } from "@/components/ui";
@@ -13,8 +16,12 @@ import { WatchListPanel, type WatchAlert } from "@/components/watch-list";
 import { WatchedCooldownsPanel } from "@/components/watched-cooldowns";
 import { getDatabase } from "@/db/client";
 import { requireSession } from "@/lib/auth/session";
+import { nextReset } from "@/lib/checklists/period";
+import { listChecklist, loadResetRule } from "@/lib/checklists/store";
 import { pickChampions } from "@/lib/dashboard/champions";
 import { buildGoldHistory, GOLD_HISTORY_DAYS } from "@/lib/dashboard/gold-history";
+import type { HomeBlockId } from "@/lib/dashboard/home-layout";
+import { playNow } from "@/lib/dashboard/play-now";
 import { getOverview, listCharacters, listMoneySnapshots } from "@/lib/dashboard/queries";
 import { readViewPrefs } from "@/lib/dashboard/view-prefs";
 import { buildWatchList, loadWatchFacts, loadWatchMachines } from "@/lib/dashboard/watch";
@@ -23,6 +30,7 @@ import { loadItemNames } from "@/lib/economy/item-names";
 import { itemLabel, itemQuality } from "@/lib/economy/load";
 import { KIND_LABELS } from "@/lib/economy/opportunities";
 import { latestOpportunities } from "@/lib/economy/runs";
+import { loadPreferences } from "@/lib/preferences/store";
 import { loadCooldownBoard } from "@/lib/professions/board";
 import { loadWatchedPanel } from "@/lib/professions/watched-view";
 import { formatCopperShort, formatDay, itemHref } from "@/lib/economy/view";
@@ -37,22 +45,26 @@ const shortDate = new Intl.DateTimeFormat("fr-BE", { day: "numeric", month: "sho
 const plural = (count: number, word: string) => `${count} ${word}${count > 1 ? "s" : ""}`;
 
 export default async function HomePage() {
-  await requireSession();
+  const session = await requireSession();
   const db = getDatabase();
   const now = new Date();
   const { config } = await syncStatusRuntime();
   const goldSince = new Date(now.getTime() - GOLD_HISTORY_DAYS * 24 * 3600 * 1000);
   const cookieStore = await cookies();
   const prefs = readViewPrefs((name) => cookieStore.get(name)?.value);
-  const [characters, overview, servers, opportunities, moneySnapshots, machines, alerts] = await Promise.all([
+  const [{ home: layout }, rule] = await Promise.all([loadPreferences(session.userId), loadResetRule(db)]);
+  const visible = (id: HomeBlockId) => !layout.hidden.includes(id);
+  const [characters, overview, servers, opportunities, moneySnapshots, machines, alerts, checklist] = await Promise.all([
     listCharacters(db),
     getOverview(db),
     // Sans serveur surveillé, ni requête ni miniature : il n'y aurait que de l'« Inconnu » à montrer.
     isConfigured(config) ? getServiceSummaries(db, config, now) : null,
-    latestOpportunities(db),
-    listMoneySnapshots(db, goldSince),
+    // Un bloc masqué ne coûte pas sa lecture.
+    visible("opportunities") ? latestOpportunities(db) : null,
+    visible("gold") ? listMoneySnapshots(db, goldSince) : [],
     loadWatchMachines(db),
-    listAlerts(db),
+    visible("watch") ? listAlerts(db) : [],
+    visible("play") ? listChecklist(db, now, rule) : [],
   ]);
   const triggered = alerts.filter((alert) => alert.triggered);
   const [watchFacts, alertNames, cooldowns] = await Promise.all([
@@ -100,7 +112,96 @@ export default async function HomePage() {
   }
   const byProfession = [...professionCounts.values()].sort((a, b) => b.characters - a.characters || a.name.localeCompare(b.name, "fr"));
   const featuredAccounts = new Set(characters.filter((character) => character.account.featured).map((character) => character.account.label));
-  const hasEconomy = goldPoints.length > 1 || (opportunities !== null && opportunities.top.length > 0);
+  const suggestions = playNow(
+    {
+      characters,
+      facts: watchFacts,
+      cooldowns: cooldowns.rows,
+      soonSeconds: cooldowns.options.soonSeconds,
+      watchedSpells: watched.spells,
+      checklist,
+      weeklyResetAt: nextReset("weekly", now, rule),
+    },
+    now,
+  );
+
+  // Un bloc sans rien à montrer reste vide, à la place que lui donne la disposition choisie.
+  const blocks: Record<HomeBlockId, React.ReactNode> = {
+    play: characters.length > 0 && <PlayNowPanel suggestions={suggestions} />,
+    podium: <ChampionPodium champions={champions} />,
+    figures: (
+      <div className="mb-8 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+        <StatTile label="Personnages" value={characters.length} />
+        <StatTile label="Comptes" value={overview.accounts} hint={featuredAccounts.size > 0 ? plural(featuredAccounts.size, "favori") : undefined} />
+        <StatTile label="PC" value={overview.machines} />
+        <StatTile
+          label="Niveau moyen"
+          value={averageLevel === null ? "—" : new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 }).format(averageLevel)}
+          hint={levels.length > 0 ? `${Math.max(...levels)} au plus haut` : undefined}
+        />
+        <StatTile label="Or cumulé" value={<Money copper={characters.length > 0 ? totalCopper : null} />} />
+        <StatTile
+          label="Métiers"
+          value={professions}
+          hint={professions > 0 ? `${distinctProfessions} différent${distinctProfessions > 1 ? "s" : ""}` : undefined}
+        />
+      </div>
+    ),
+    watch: <WatchListPanel list={watch} alerts={watchAlerts} />,
+    watched: characters.length > 0 && (
+      <WatchedCooldownsPanel entries={watched.entries} now={now.toISOString()} soonSeconds={cooldowns.options.soonSeconds} notices={watched.notices} />
+    ),
+    cooldowns: characters.length > 0 && <CooldownBoard board={cooldowns} now={now.toISOString()} professions={byProfession} />,
+    characters: (
+      <div className="mb-10">
+        <CharacterBrowser characters={characters} now={now.toISOString()} ranks={ranks} prefs={prefs} />
+      </div>
+    ),
+    gold: goldPoints.length > 1 && (
+      <section aria-label="Or cumulé" className="mb-8">
+        <TrendChart title={`Or cumulé de tous les personnages, ${GOLD_HISTORY_DAYS} derniers jours`} series="gold" points={goldPoints} />
+      </section>
+    ),
+    opportunities: opportunities && opportunities.top.length > 0 && (
+      <section aria-labelledby="opportunities-title" className="mb-8">
+        <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 id="opportunities-title" className="eyebrow">
+            Meilleures opportunités
+          </h2>
+          <Link href="/opportunities" prefetch={false} className="text-xs text-gold hover:underline">
+            Calcul du {formatDateTime(opportunities.run.computedAt)}, données au {formatDay(opportunities.run.dataThrough)} · tout voir
+          </Link>
+        </div>
+        <ul className="grid grid-cols-1 gap-3 md:grid-cols-3">
+          {opportunities.top.map((opportunity, index) => (
+            <li key={index} className="panel flex items-center justify-between gap-3 px-4 py-3 text-sm">
+              <span className="min-w-0">
+                <span className="badge mr-2">{KIND_LABELS[opportunity.kind]}</span>
+                {opportunity.itemKey && <ItemName itemKey={opportunity.itemKey} names={opportunities.names} />}
+                {(opportunity.kind === "SELL" || opportunity.kind === "KEEP") && opportunity.itemKey && (
+                  <span className="mt-1 block">
+                    <OwnedStock holdings={opportunities.holdings.get(opportunity.itemKey) ?? []} />
+                  </span>
+                )}
+              </span>
+              <span className="flex flex-none items-center gap-2">
+                <Money copper={opportunity.valueCopper} />
+                <Confidence value={opportunity.confidence} />
+              </span>
+            </li>
+          ))}
+        </ul>
+      </section>
+    ),
+    servers: watchedServers.length > 0 && (
+      <section aria-labelledby="servers-title" className="mb-8">
+        <h2 id="servers-title" className="eyebrow mb-2">
+          Serveurs WoW Forever {config.label}, dernières 24 heures
+        </h2>
+        <ServerStatusTiles services={watchedServers} now={now} />
+      </section>
+    ),
+  };
 
   return (
     <>
@@ -143,6 +244,7 @@ export default async function HomePage() {
                   Exporter en Excel
                 </a>
               )}
+              <HomeCustomize layout={layout} />
             </p>
             {watchedServers.length > 0 && (
               <div>
@@ -154,85 +256,9 @@ export default async function HomePage() {
         </div>
       </header>
 
-      <ChampionPodium champions={champions} />
-
-      <div className="mb-8 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <StatTile label="Personnages" value={characters.length} />
-        <StatTile label="Comptes" value={overview.accounts} hint={featuredAccounts.size > 0 ? plural(featuredAccounts.size, "favori") : undefined} />
-        <StatTile label="PC" value={overview.machines} />
-        <StatTile
-          label="Niveau moyen"
-          value={averageLevel === null ? "—" : new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 }).format(averageLevel)}
-          hint={levels.length > 0 ? `${Math.max(...levels)} au plus haut` : undefined}
-        />
-        <StatTile label="Or cumulé" value={<Money copper={characters.length > 0 ? totalCopper : null} />} />
-        <StatTile
-          label="Métiers"
-          value={professions}
-          hint={professions > 0 ? `${distinctProfessions} différent${distinctProfessions > 1 ? "s" : ""}` : undefined}
-        />
-      </div>
-
-      <WatchListPanel list={watch} alerts={watchAlerts} />
-
-      {characters.length > 0 && (
-        <WatchedCooldownsPanel entries={watched.entries} now={now.toISOString()} soonSeconds={cooldowns.options.soonSeconds} notices={watched.notices} />
-      )}
-
-      {characters.length > 0 && <CooldownBoard board={cooldowns} now={now.toISOString()} professions={byProfession} />}
-
-      <CharacterBrowser characters={characters} now={now.toISOString()} ranks={ranks} prefs={prefs} />
-
-      {(hasEconomy || watchedServers.length > 0) && (
-        <div className="mt-12 space-y-8 border-t border-line pt-8">
-          {goldPoints.length > 1 && (
-            <section aria-label="Or cumulé">
-              <TrendChart title={`Or cumulé de tous les personnages, ${GOLD_HISTORY_DAYS} derniers jours`} series="gold" points={goldPoints} />
-            </section>
-          )}
-
-          {opportunities && opportunities.top.length > 0 && (
-            <section aria-labelledby="opportunities-title">
-              <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-                <h2 id="opportunities-title" className="eyebrow">
-                  Meilleures opportunités
-                </h2>
-                <Link href="/opportunities" prefetch={false} className="text-xs text-gold hover:underline">
-                  Calcul du {formatDateTime(opportunities.run.computedAt)}, données au {formatDay(opportunities.run.dataThrough)} · tout voir
-                </Link>
-              </div>
-              <ul className="grid grid-cols-1 gap-3 md:grid-cols-3">
-                {opportunities.top.map((opportunity, index) => (
-                  <li key={index} className="panel flex items-center justify-between gap-3 px-4 py-3 text-sm">
-                    <span className="min-w-0">
-                      <span className="badge mr-2">{KIND_LABELS[opportunity.kind]}</span>
-                      {opportunity.itemKey && <ItemName itemKey={opportunity.itemKey} names={opportunities.names} />}
-                      {(opportunity.kind === "SELL" || opportunity.kind === "KEEP") && opportunity.itemKey && (
-                        <span className="mt-1 block">
-                          <OwnedStock holdings={opportunities.holdings.get(opportunity.itemKey) ?? []} />
-                        </span>
-                      )}
-                    </span>
-                    <span className="flex flex-none items-center gap-2">
-                      <Money copper={opportunity.valueCopper} />
-                      <Confidence value={opportunity.confidence} />
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-
-          {watchedServers.length > 0 && (
-            <section aria-labelledby="servers-title">
-              <h2 id="servers-title" className="eyebrow mb-2">
-                Serveurs WoW Forever {config.label}, dernières 24 heures
-              </h2>
-              <ServerStatusTiles services={watchedServers} now={now} />
-            </section>
-          )}
-        </div>
-      )}
+      {layout.order.filter(visible).map((id) => (
+        <Fragment key={id}>{blocks[id]}</Fragment>
+      ))}
     </>
   );
 }

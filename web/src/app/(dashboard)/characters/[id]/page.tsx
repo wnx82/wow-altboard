@@ -24,6 +24,7 @@ import { loadNotebook, usedTags } from "@/lib/notebook/store";
 import { loadCooldownBoard } from "@/lib/professions/board";
 import { classKey, formatRelative, QUALITY_LABELS } from "@/lib/wow/format";
 import { BisSection } from "./bis";
+import { loadPace } from "@/lib/dashboard/time-to-max";
 import { CharacterHero, OverviewTiles } from "./hero";
 import { HistorySection } from "./history";
 import { LevelTimesSection, RunsSection, SessionsSection } from "./ledger";
@@ -71,7 +72,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
   const now = new Date();
   const heldKeys = [...character.bags, ...character.bank, ...character.mail, ...character.auctions].map((item) => item.itemKey);
   const equipmentKeys = character.equipment.flatMap((item) => (item.itemId === null ? [] : [String(item.itemId)]));
-  const [goals, templates, itemNames, values, specs, neighbors, notebook, knownTags, rule, cooldowns] = await Promise.all([
+  const [goals, templates, itemNames, values, specs, neighbors, notebook, knownTags, rule, cooldowns, pace] = await Promise.all([
     listCharacterGoals(db, character.id),
     listTemplates(db),
     loadItemNames(db, [...heldKeys, ...equipmentKeys]),
@@ -83,6 +84,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
     loadResetRule(db),
     // Cooldowns de métier de ce seul personnage, lus comme ceux de l'accueil.
     listCharacters(db).then((roster) => loadCooldownBoard(db, roster.filter((entry) => entry.id === character.id), now)),
+    loadPace(db),
   ]);
   const checklist = await listChecklist(db, now, rule, character.id);
   // Nom relevé par l'addon, sinon celui de la table du jeu, rangé sous l'identifiant de base.
@@ -155,7 +157,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
     <div data-class={classKey(character.class)}>
       <CharacterHero character={character} neighbors={neighbors} now={now} />
 
-      <OverviewTiles character={character} now={now} />
+      <OverviewTiles character={character} now={now} pace={pace} />
 
       <SectionNav label="Sections de la fiche" items={SECTIONS} />
 

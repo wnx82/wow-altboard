@@ -7,6 +7,7 @@ import { RateLimiter } from "@/lib/rate-limit";
 import { parseEvents, parseSilentDays, parseToken, parseWebhookUrl, readNotifySettings, writeNotifySettings, type NotifySettingsInput } from "./config";
 import { deliver } from "./deliver";
 import { testEvent } from "./events";
+import { parseCharacterIds, writeRestMuted } from "./rested";
 
 // Chaque action vérifie la session elle-même : une Server Action est un point d'entrée HTTP à part
 // entière, joignable sans passer par la page qui l'affiche.
@@ -81,4 +82,16 @@ export async function sendTestNotificationAction(): Promise<NotifyTestState> {
   if (settings.url === null) return { error: "Aucun webhook enregistré." };
   const result = await deliver({ url: settings.url, token: settings.token }, testEvent(), new Date());
   return result.ok ? { status: result.status } : { error: `Échec de l'envoi : ${result.error}.` };
+}
+
+export type RestAlertState = { saved?: boolean };
+
+/** Personnages dont le repos plein est annoncé : cases cochées parmi celles proposées. */
+export async function saveRestAlertAction(_previous: RestAlertState, formData: FormData): Promise<RestAlertState> {
+  const session = await requireSession();
+  const shown = parseCharacterIds(formData.getAll("shown"));
+  const muted = await writeRestMuted(getDatabase(), shown, parseCharacterIds(formData.getAll("announced")), new Date());
+  console.log(JSON.stringify({ event: "settings.notify.rest", userId: session.userId, muted: muted.length }));
+  revalidatePath("/settings");
+  return { saved: true };
 }

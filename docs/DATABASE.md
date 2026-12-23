@@ -49,7 +49,7 @@ Conventions : clés `bigint` générées, dates en `timestamptz`, argent en piè
 
 | Table | Clé | Contenu |
 |---|---|---|
-| `characters` | `guid` | Identité, niveau, expérience, or, niveau d'objet, guilde, zone, emplacements de sacs et de banque, horodatages de l'addon, hash du contenu |
+| `characters` | `guid` | Identité, niveau, expérience, or, niveau d'objet, guilde, zone, emplacements de sacs et de banque, horodatages de l'addon, dernier fichier Craft Tracker qui cite le personnage (`craft_tracker_at`), hash du contenu |
 | `character_machines` | `(character_id, machine_id)` | Quel PC a vu quel personnage |
 | `character_stats` | `character_id` | 27 statistiques typées |
 | `character_professions` | `(character_id, skill_line)` | Métier, niveau, maximum, principal, ordre |
@@ -226,14 +226,14 @@ Saisi sur le site (page Personnages : plan collé, ajout, modification, liens), 
 
 | Table | Contenu |
 |---|---|
-| `app_settings` | Réglages de la page **Paramètres**, sur une seule ligne (`id = 1`), créée à la première écriture. Adresses surveillées par service (vide : rien n'est surveillé ; absente : l'environnement du serveur s'applique) et libellé d'environnement ([SERVER-STATUS](SERVER-STATUS.md)) ; date limite et date de la dernière réinitialisation des personnages ; début de l'historique des prix et commission de l'hôtel des ventes ; webhook des notifications (adresse, jeton, événements, délai d'un PC muet) ; heure et jour de la remise à zéro des listes à cocher (null : 5 h, mercredi) ; cooldowns de métier suivis, par sort, et délai de leur rappel (null : étoffe lunaire et arcanite, une heure) |
-| `notification_state` | Où en sont les notifications, sur une seule ligne (`id = 1`), créée au premier passage : dernier relevé et dernier contrôle de serveur examinés, PC muets déjà signalés (`jsonb`), semaine du dernier rapport hebdomadaire, cooldowns de métier déjà annoncés (`cooldown_notices`, `jsonb`, null tant qu'ils ne sont pas relevés) et jour du dernier résumé des cooldowns ([NOTIFICATIONS](NOTIFICATIONS.md)) |
+| `app_settings` | Réglages de la page **Paramètres**, sur une seule ligne (`id = 1`), créée à la première écriture. Adresses surveillées par service (vide : rien n'est surveillé ; absente : l'environnement du serveur s'applique) et libellé d'environnement ([SERVER-STATUS](SERVER-STATUS.md)) ; date limite et date de la dernière réinitialisation des personnages ; début de l'historique des prix et commission de l'hôtel des ventes ; webhook des notifications (adresse, jeton, événements, délai d'un PC muet) ; heure et jour de la remise à zéro des listes à cocher (null : 5 h, mercredi) ; cooldowns de métier suivis, par sort, et délai de leur rappel (null : étoffe lunaire et arcanite, une heure) ; personnages dont la notification « Repos plein » est coupée |
+| `notification_state` | Où en sont les notifications, sur une seule ligne (`id = 1`), créée au premier passage : dernier relevé et dernier contrôle de serveur examinés, PC muets déjà signalés (`jsonb`), semaine du dernier rapport hebdomadaire, cooldowns de métier déjà annoncés (`cooldown_notices`, `jsonb`, null tant qu'ils ne sont pas relevés) et jour du dernier résumé des cooldowns, personnages déjà au repos plein (`rested_characters`) ([NOTIFICATIONS](NOTIFICATIONS.md)) |
 
 ### Accès au tableau de bord
 
 | Table | Contenu |
 |---|---|
-| `admin_users` | Adresse, hash scrypt du mot de passe |
+| `admin_users` | Adresse, hash scrypt du mot de passe, préférences d'affichage du compte : ordre et visibilité des blocs de l'accueil (`home_layout`), pages épinglées dans l'en-tête (`pinned_pages`) |
 | `sessions` | Empreinte de l'identifiant de session, expiration |
 
 ## Contraintes
@@ -441,6 +441,7 @@ Derrière PgBouncer, les migrations passent en connexion directe. Le suivi est t
 | `0031_writs_tracking_shopping` | table `shopping_items` (liste d'achats), colonne `checklist_items.source_key` (texte, null pour les tâches existantes) et son index unique. Ajouts seuls, aucune ligne modifiée. Retour arrière : supprimer l'index, la colonne et la table |
 | `0032_character_roster` | tables `roster_slots` (plan des personnages) et `roster_heritage` (points d'héritage), leurs index et clés étrangères (`wow_accounts` en cascade, `characters` et `roster_slots` en `set null`). Ajouts seuls, aucune ligne modifiée. Retour arrière : supprimer `roster_heritage` puis `roster_slots` |
 | `0033_character_bis` | tables `wowhead_guides` (guides de Wowhead gardés) et `character_bis_specs` (spécialisation du BiS, clé étrangère `characters` en cascade). Ajouts seuls, aucune ligne modifiée. Retour arrière : supprimer les deux tables, rien d'autre n'en dépend |
+| `0034_play_now` | colonnes `admin_users.home_layout` et `pinned_pages` (jsonb, null : disposition d'origine, aucune épingle), `app_settings.rest_alert_muted` (jsonb, personnages dont l'annonce « Repos plein » est coupée ; null : aucun), `characters.craft_tracker_at` (timestamptz, dernier fichier Craft Tracker qui cite le personnage ; null jusqu'à la prochaine synchronisation) et `notification_state.rested_characters` (jsonb, null : pas encore relevé). Ajouts seuls, aucune ligne modifiée. Retour arrière : supprimer les cinq colonnes |
 
 ## Checkpoint B
 

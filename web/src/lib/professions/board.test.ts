@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
+import { eq } from "drizzle-orm";
 import * as t from "@/db/schema";
 import { openTestDatabase, type TestDatabase } from "@/db/testing";
 import { createAgentToken } from "@/lib/agent-tokens";
@@ -28,11 +29,26 @@ describe("tableau des cooldowns de l'accueil", () => {
   test("une ligne par personnage et par cooldown partagé, recettes à cooldown jamais vues comprises", async () => {
     const board = await load();
     const keys = board.rows.map((row) => `${row.characterName.split(" ")[0]}:${row.groupLabel}:${row.settled}`).sort();
+    // Objet 3577 : Craft Tracker ne connaît pas Noël ; la transmutation relevée d'Élodie peut partager sa recharge.
     // settled : état une fois la recharge finie (Zoé n'aura pas ses composants) ; l'état affiché tient compte de la recharge.
     assert.deepEqual(keys, ["Noël:Objet 3577:unknown", "Zoé:Transmutation:missing", "Ægir:Tamis à sel:ready", "Élodie:Objet 3577:unknown", "Élodie:Transmutation:missing"].sort());
     assert.equal(stateOf(find(board.rows, "Zoé", "Transmutation")!, NOW.getTime(), board.options.soonSeconds), "cooldown");
     assert.equal(board.trackedAccounts, 1);
     assert.equal(board.trackerSeenAt, FILE_AT.toISOString());
+  });
+
+  test("suivi par Craft Tracker sans aucune recharge du métier : probablement disponible, jamais annoncé comme prêt", async () => {
+    const noel = (await listCharacters(database.db)).find((character) => character.name.startsWith("Noël"))!;
+    await database.db.update(t.characters).set({ craftTrackerAt: FILE_AT }).where(eq(t.characters.id, noel.id));
+    try {
+      const row = find((await load()).rows, "Noël", "Objet 3577")!;
+      assert.deepEqual([row.settled, row.expiresAt], ["likely", null]);
+      assert.equal(find((await load()).rows, "Élodie", "Objet 3577")!.settled, "unknown");
+      // Fichier de plus de sept jours : on ne sait plus.
+      assert.equal(find((await load(new Date(NOW.getTime() + 8 * 24 * HOUR * 1000))).rows, "Noël", "Objet 3577")!.settled, "unknown");
+    } finally {
+      await database.db.update(t.characters).set({ craftTrackerAt: null }).where(eq(t.characters.id, noel.id));
+    }
   });
 
   test("bénéfice au prix du marché, composants comptés sur le personnage", async () => {

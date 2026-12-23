@@ -1281,6 +1281,50 @@ body {
     background: rgb(11 16 28);
     box-shadow: 0 18px 36px -18px rgb(0 0 0 / 0.95);
   }
+  /* Menu complet du téléphone : il défile dans l'écran plutôt que de le dépasser. */
+  .nav-panel-all { max-height: calc(100dvh - 3.5rem); overflow-y: auto; overscroll-behavior: contain; }
+  .nav-panel-group { max-height: calc(100dvh - 4.5rem); overflow-y: auto; }
+  .nav-section-title {
+    padding: 0.25rem 0.75rem 0.2rem;
+    font-size: 0.66rem;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--faint);
+  }
+  .nav-row { display: flex; align-items: center; gap: 0.15rem; }
+  .nav-pin {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 1.9rem;
+    height: 1.9rem;
+    border-radius: 0.5rem;
+    color: var(--faint);
+    cursor: pointer;
+    transition: color 150ms ease, background 150ms ease;
+  }
+  .nav-pin:hover { color: var(--gold); background: rgb(255 255 255 / 0.05); }
+  .nav-pin[aria-pressed="true"] { color: var(--gold); }
+  .nav-pin[aria-disabled="true"] { opacity: 0.35; cursor: not-allowed; }
+
+  /* Blocs de l'accueil : fenêtre de personnalisation, raisons de « Qui jouer maintenant ». */
+  .search-dialog.home-dialog { width: min(32rem, calc(100vw - 2rem)); max-height: min(46rem, calc(100dvh - 3rem)); }
+  .move-button {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 2.25rem;
+    height: 2.25rem;
+    border: 1px solid var(--line-strong);
+    border-radius: 0.55rem;
+    background: rgb(255 255 255 / 0.04);
+    cursor: pointer;
+  }
+  .move-button:hover { border-color: var(--gold); color: var(--gold); }
+  .move-button[aria-disabled="true"] { opacity: 0.35; cursor: not-allowed; }
+  .play-reason { max-width: 100%; white-space: normal; text-align: left; }
+  .play-reason:hover { border-color: rgb(227 189 106 / 0.6); }
 
   /* Sommaire d'une longue page : il reste sous l'en-tête pendant la lecture. */
   .section-nav {

@@ -14,10 +14,11 @@ import { isWatched, readWatchedCooldowns } from "@/lib/professions/watched";
 import { brusselsDay, PLAYER_TIME_ZONE } from "@/lib/wow/format";
 import { COOLDOWN_EVENTS, type NotifyEventKey, type NotifySettings } from "./config";
 import { cooldownDigest, cooldownNotifications } from "./cooldowns";
+import { readRestMuted, restedNotifications } from "./rested";
 import { goalEvent, levelEvent, priceEvent, serverEvent, silentEvent, silentMachines, weeklyEvent, type NotificationEvent, type WeeklyFacts } from "./events";
 
 // Ce qui s'est passé depuis le dernier passage : niveaux gagnés, objectifs atteints, serveur de jeu
-// revenu, PC muets, alertes de prix franchies, cooldowns de métier, rapport de la semaine écoulée. L'état
+// revenu, PC muets, alertes de prix franchies, cooldowns de métier, repos pleins, rapport de la semaine écoulée. L'état
 // (notification_state, price_alerts.notified_at) avance à chaque passage, que l'événement soit
 // envoyé ou non : activer un événement plus tard n'annonce pas le passé. Au premier passage,
 // l'état prend les valeurs du moment et rien n'est annoncé.
@@ -47,7 +48,11 @@ export async function collectEvents(db: Database, settings: NotifySettings, want
   // Cooldowns de métier : lus seulement si l'un de leurs événements est coché. Sinon leur état est
   // effacé, et le premier passage après l'activation le relève sans rien annoncer du passé.
   const cooldownsWanted = COOLDOWN_EVENTS.some((key) => wanted.has(key));
-  const board = cooldownsWanted ? await loadCooldownBoard(db, (await listCharacters(db)).filter((character) => !character.hidden), now) : null;
+  // Repos plein : même règle.
+  const restWanted = wanted.has("rested");
+  const characters = cooldownsWanted || restWanted ? (await listCharacters(db)).filter((character) => !character.hidden) : [];
+  const board = cooldownsWanted ? await loadCooldownBoard(db, characters, now) : null;
+  const restMuted = restWanted ? await readRestMuted(db) : [];
   const watched = board ? await readWatchedCooldowns(db) : null;
   const crossed = await db.transaction(async (tx) => {
     const [state] = await tx.select().from(t.notificationState).where(eq(t.notificationState.id, 1)).for("update");
@@ -110,6 +115,9 @@ export async function collectEvents(db: Database, settings: NotifySettings, want
     const digest = cooldownDigest(board?.rows ?? [], now, soonSeconds, state.lastCooldownDigest, board !== null && wanted.has("cooldownDaily"));
     if (digest.event) events.push(digest.event);
 
+    const rested = restWanted ? restedNotifications(characters, state.restedCharacters, restMuted, now) : { event: null, rested: null };
+    if (rested.event) events.push(rested.event);
+
     const weekly = await weeklyReport(tx, state, wanted.has("weekly"), now);
     if (weekly.event) events.push(weekly.event);
 
@@ -122,6 +130,7 @@ export async function collectEvents(db: Database, settings: NotifySettings, want
         lastWeeklyReport: weekly.week,
         cooldownNotices: cooldowns.notices,
         lastCooldownDigest: digest.day,
+        restedCharacters: rested.rested,
         updatedAt: now,
       })
       .where(eq(t.notificationState.id, 1));

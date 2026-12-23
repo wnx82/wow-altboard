@@ -6,8 +6,10 @@ import { EmptyState, PageHeader, SectionTitle, StatTile } from "@/components/ui"
 import { getDatabase } from "@/db/client";
 import { requireSession } from "@/lib/auth/session";
 import { buildLevelProgress } from "@/lib/dashboard/levels";
-import { listLevelSnapshots } from "@/lib/dashboard/queries";
-import { classKey, formatDateTime, formatRelative } from "@/lib/wow/format";
+import { listCharacters, listLevelSnapshots } from "@/lib/dashboard/queries";
+import { formatPlayHours, loadPace, timeToMax, timeToMaxDetail } from "@/lib/dashboard/time-to-max";
+import { classKey, formatDateTime, formatRelative, MAX_LEVEL } from "@/lib/wow/format";
+import { estimateRest, formatRest, restDetail } from "@/lib/wow/rest";
 
 export const metadata: Metadata = { title: "Niveaux" };
 
@@ -27,7 +29,16 @@ export default async function LevelsPage({ searchParams }: PageProps<"/levels">)
   const period = PERIODS.find((entry) => entry.key === requested) ?? DEFAULT_PERIOD;
   const now = new Date();
   const since = period.days === null ? null : new Date(now.getTime() - period.days * 24 * 3600 * 1000);
-  const progress = buildLevelProgress(await listLevelSnapshots(getDatabase(), since), since, now);
+  const db = getDatabase();
+  const [snapshots, characters, pace] = await Promise.all([listLevelSnapshots(db, since), listCharacters(db), loadPace(db)]);
+  const progress = buildLevelProgress(snapshots, since, now);
+  // Repos et temps restant : l'état du moment, quelle que soit la période.
+  const current = new Map(
+    characters.map((character) => {
+      const rest = estimateRest(character, now);
+      return [character.id, { rest, remaining: timeToMax(character, pace, rest) }];
+    }),
+  );
 
   const progressed = progress.series.filter((entry) => entry.progressed);
   // Les séries sont triées par gain : la première porte le plus grand.
@@ -101,7 +112,7 @@ export default async function LevelsPage({ searchParams }: PageProps<"/levels">)
               <span id="by-character">Par personnage</span>
             </SectionTitle>
             <ScrollRegion className="panel overflow-x-auto" label="Progression par personnage">
-              <table className="data-table min-w-[720px]">
+              <table className="data-table min-w-[900px]">
                 <caption className="sr-only">Progression par personnage</caption>
                 <thead>
                   <tr>
@@ -115,6 +126,12 @@ export default async function LevelsPage({ searchParams }: PageProps<"/levels">)
                     <th scope="col" className="num">
                       Niveaux gagnés
                     </th>
+                    <th scope="col" className="num">
+                      Repos
+                    </th>
+                    <th scope="col" className="num">
+                      Jusqu&apos;au niveau {MAX_LEVEL}
+                    </th>
                     <th scope="col">Dernier niveau gagné</th>
                     <th scope="col">Dernier relevé</th>
                   </tr>
@@ -123,6 +140,7 @@ export default async function LevelsPage({ searchParams }: PageProps<"/levels">)
                   {progress.series.map((entry) => {
                     const first = entry.points[0];
                     const last = entry.points[entry.points.length - 1];
+                    const { rest = null, remaining = null } = current.get(entry.id) ?? {};
                     return (
                       <tr key={entry.id} data-class={classKey(entry.class)}>
                         <th scope="row">
@@ -140,6 +158,12 @@ export default async function LevelsPage({ searchParams }: PageProps<"/levels">)
                           {last.percent !== null && <span className="text-muted"> · {Math.min(last.percent, 99)} %</span>}
                         </td>
                         <td className="num">{entry.gained > 0 ? `+${entry.gained}` : "—"}</td>
+                        <td className="num whitespace-nowrap" title={rest ? restDetail(rest) : undefined}>
+                          {rest ? formatRest(rest) : "—"}
+                        </td>
+                        <td className="num whitespace-nowrap" title={remaining && pace ? timeToMaxDetail(remaining, pace) : undefined}>
+                          {remaining ? formatPlayHours(remaining.seconds) : "—"}
+                        </td>
                         <td className="whitespace-nowrap">{formatDateTime(entry.lastLevelUpAt)}</td>
                         <td className="whitespace-nowrap" title={formatDateTime(last.observedAt)}>
                           {formatRelative(last.observedAt, now)}
@@ -150,6 +174,12 @@ export default async function LevelsPage({ searchParams }: PageProps<"/levels">)
                 </tbody>
               </table>
             </ScrollRegion>
+            <p className="mt-2 text-xs text-faint">
+              {pace
+                ? `Temps de jeu restant estimé, au rythme médian de ${pace.samples} niveaux mesurés par Allemano Ledger sur tous vos personnages, appliqué à l'expérience que demande chaque niveau. `
+                : "Temps de jeu restant : il faut au moins trois niveaux mesurés par Allemano Ledger, à partir du niveau 10. "}
+              Repos : estimé depuis la dernière connexion, une fourchette quand on ne sait pas si le personnage dort dans une auberge.
+            </p>
           </section>
         </>
       )}

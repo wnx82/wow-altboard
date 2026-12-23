@@ -21,6 +21,7 @@ import {
   type ReputationCompareRow,
 } from "@/lib/dashboard/compare";
 import { classKey, classLabel, formatDuration, formatItemLevel, formatMoney, REACTION_LABELS } from "@/lib/wow/format";
+import { estimateRest, formatRest } from "@/lib/wow/rest";
 
 export const metadata: Metadata = { title: "Comparer" };
 
@@ -88,8 +89,14 @@ export default async function ComparePage({ searchParams }: PageProps<"/compare"
     );
   }
 
+  const now = new Date();
+  const rests = characters.map((character) => estimateRest(character, now));
   const identity: CompareRow[] = [
     numberRow("level", "Niveau", characters, (c) => c.level, (value) => String(value)),
+    // Sans personnage à reposer (tous au niveau maximum), pas de ligne. En tête : le plus reposé à coup sûr.
+    ...(rests.some((rest) => rest !== null)
+      ? [{ key: "rest", label: "Repos", values: rests.map((rest) => (rest === null ? null : formatRest(rest))), best: bestOf(rests.map((rest) => rest?.low ?? null)) }]
+      : []),
     textRow("class", "Classe", characters, (c) => (c.class === null ? null : classLabel(c.class))),
     textRow("race", "Race", characters, (c) => c.race),
     textRow("faction", "Faction", characters, (c) => c.faction),

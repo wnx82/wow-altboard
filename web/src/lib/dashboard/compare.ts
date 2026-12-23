@@ -202,6 +202,11 @@ export type ComparedCharacter = {
   guild: string | null;
   itemLevel: number | null;
   moneyCopper: number | null;
+  /** De quoi estimer le repos (lib/wow/rest.ts). */
+  xpMax: number | null;
+  restedXp: number | null;
+  zone: string | null;
+  sourceLastSeenAt: Date;
   account: string;
   playedSeconds: number | null;
   stats: Stats | null;
@@ -228,6 +233,10 @@ export async function loadComparison(db: Database, ids: readonly number[]): Prom
         guild: t.characters.guild,
         itemLevel: t.characters.itemLevel,
         moneyCopper: t.characters.moneyCopper,
+        xpMax: t.characters.xpMax,
+        restedXp: t.characters.restedXp,
+        zone: t.characters.zone,
+        sourceLastSeenAt: t.characters.sourceLastSeenAt,
         accountDisplayName: t.wowAccounts.displayName,
         accountFolderHint: t.wowAccounts.folderHint,
       })

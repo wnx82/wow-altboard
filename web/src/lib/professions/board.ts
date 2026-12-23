@@ -1,4 +1,4 @@
-import { eq, gt, inArray, or, sql } from "drizzle-orm";
+import { eq, gt, inArray, isNotNull, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import * as t from "@/db/schema";
 import type { CharacterListItem } from "@/lib/dashboard/queries";
@@ -108,7 +108,7 @@ export async function loadCooldownBoard(
   /** Marché des prix ; null : celui des pages de l'économie par défaut. */
   marketId: number | null = null,
 ): Promise<CooldownBoard> {
-  const [spellRows, stateRows, trackerRows, recipeRows, useRows] = await Promise.all([
+  const [spellRows, stateRows, trackerRows, recipeRows, useRows, trackedRows] = await Promise.all([
     db
       .select({
         spellId: t.cooldownSpells.spellId,
@@ -137,7 +137,10 @@ export async function loadCooldownBoard(
       .from(t.cooldownUses)
       .innerJoin(t.cooldownSpells, eq(t.cooldownSpells.spellId, t.cooldownUses.spellId))
       .where(gt(t.cooldownUses.expiresAt, new Date(now.getTime() - USE_HISTORY_DAYS * DAY * 1000))),
+    db.select({ id: t.characters.id }).from(t.characters).where(isNotNull(t.characters.craftTrackerAt)),
   ]);
+  // Suivis par Craft Tracker : cités par un fichier, ou avec un cooldown déjà relevé.
+  const tracked = new Set([...trackedRows.map((row) => row.id), ...stateRows.map((row) => row.characterId)]);
   const cycles = observedCycles(useRows.map((row) => ({ groupKey: `g${row.groupId}`, characterId: row.characterId, expiresAt: row.expiresAt })));
 
   const recipeSpells = recipeRows.map((row) => row.spellId);
@@ -195,6 +198,15 @@ export async function loadCooldownBoard(
     const groupKey = groupOfSpell.get(row.spellId);
     if (!groupKey || !byCharacter.has(row.characterId)) continue;
     cellOf(row.characterId, groupKey).known.add(row.spellId);
+  }
+
+  // Métiers où une recharge du personnage est relevée. Les transmutations partagent la leur, et Craft
+  // Tracker n'en garde qu'une : une autre recette du même métier, jamais vue, peut être en recharge avec
+  // elle. Son état reste inconnu, jamais « probablement disponible ».
+  const recordedLines = new Set<string>();
+  for (const cell of cells.values()) {
+    if (cell.expiresAt === null) continue;
+    for (const spellId of groups.get(cell.groupKey)!.spells) recordedLines.add(`${cell.characterId}:${recipes.get(spellId)?.skillLine ?? null}`);
   }
 
   const reagentKeys = [...new Set([...recipes.values()].flatMap((recipe) => recipe.reagents.map((reagent) => String(reagent.itemId))))];
@@ -268,6 +280,7 @@ export async function loadCooldownBoard(
           expiresAt: cell.expiresAt,
           trackerSeenAt: trackerSeen.get(character.account.id) ?? null,
           characterSeenAt: new Date(character.sourceLastSeenAt),
+          tracked: tracked.has(character.id) && !recordedLines.has(`${character.id}:${skillLine}`),
           reagents: reagents.status,
         },
         now,

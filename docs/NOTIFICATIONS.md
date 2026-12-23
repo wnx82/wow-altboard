@@ -2,7 +2,7 @@
 
 Le site peut prévenir un outil extérieur, n8n par exemple, quand quelque chose arrive : un niveau
 gagné, un objectif atteint, le serveur de jeu qui répond de nouveau, un PC qui ne synchronise plus,
-une alerte de prix franchie, un cooldown de métier disponible, et chaque lundi un rapport de la semaine écoulée. Il envoie chaque événement en JSON, par une
+une alerte de prix franchie, un cooldown de métier disponible, un personnage au repos plein, et chaque lundi un rapport de la semaine écoulée. Il envoie chaque événement en JSON, par une
 requête `POST` vers une adresse réglée dans **Paramètres → Notifications**. Le site n'envoie ni
 e-mail ni message lui-même : n8n s'en charge (Discord, Telegram, e-mail…).
 
@@ -15,7 +15,7 @@ Code : `web/src/lib/notify/`. Tables : `app_settings` (réglages), `notification
 |---|---|
 | Adresse du webhook | `http` ou `https`, 500 caractères au plus, sans identifiants (`user:pass@`) ni fragment (`#…`). Vide à l'enregistrement : l'adresse en place est gardée. Jamais réaffichée : la page n'en montre que `schéma://hôte/…` |
 | Jeton (facultatif) | envoyé en `Authorization: Bearer <jeton>`, 200 caractères au plus. Vide : le jeton en place est gardé ; « Retirer le jeton » l'efface. Jamais réaffiché |
-| Événements envoyés | cases à cocher ; toutes cochées par défaut, sauf les quatre des cooldowns de métier, à cocher soi-même (site 0.41.0) : une mise à jour du site n'envoie pas d'elle-même ces notifications, parfois nombreuses |
+| Événements envoyés | cases à cocher ; toutes cochées par défaut, sauf les quatre des cooldowns de métier (site 0.41.0) et le repos plein (site 0.52.0), à cocher soi-même : une mise à jour du site n'envoie pas d'elle-même ces notifications, parfois nombreuses |
 | PC muet au-delà de | 1 à 60 jours sans synchronisation ; 3 par défaut |
 | Retirer le webhook | efface l'adresse et le jeton : plus rien n'est envoyé |
 | Envoyer un essai | envoie l'événement `test` à l'adresse enregistrée et affiche le statut HTTP reçu ; cinq essais par tranche de cinq minutes |
@@ -62,6 +62,7 @@ En-têtes : `content-type: application/json`, `user-agent: WoW-AltBoard`, et
 | Rappel avant la fin d'un cooldown suivi | `cooldown.soon` | fin de recharge d'un cooldown suivi dans le délai réglé (une heure par défaut) ; une fois par fin de recharge | `cooldowns`, comme ci-dessus, avec `seconds` (secondes restantes) |
 | Cooldown suivi inutilisé depuis plus d'un jour | `cooldown.idle` | cooldown suivi disponible depuis au moins 24 heures sans relance (le « cooldown oublié » des statistiques) ; une fois par fin de recharge | `cooldowns`, avec `seconds` (secondes depuis la fin de recharge) |
 | Résumé quotidien des cooldowns | `cooldown.daily` | chaque jour à partir de 8 h (heure de Bruxelles) : cooldowns disponibles et ceux qui le seront dans les 24 heures. Rien de disponible ni d'attendu : rien n'est envoyé | `day`, `available` et `coming` (comme `cooldowns`), `profitCopper` (bénéfice disponible) |
+| Repos plein (150 %) d'un personnage | `character.rested` | un personnage du niveau 10 au niveau 59 atteint 150 % de repos ; une fois par repos. Un seul événement par passage, qui liste tous les personnages concernés (voir plus bas) | `restPercent` (150), `characters` : `characterId`, `character`, `level`, `account` (libellé masqué de l'écran), `certain` (`false` : seulement s'il est dans une auberge) |
 | — | `test` | bouton **Envoyer un essai** | `{}` |
 
 Exemple d'alerte : « Alerte de prix : Étoffe de lin à 27 pc, seuil bas 30 pc (PvE · WoW Forever). »
@@ -105,6 +106,14 @@ est passée. Les personnages masqués ne sont pas annoncés.
   de recharge déjà annoncée pour chaque type) est effacé quand aucune ne l'est ; le premier passage
   après l'activation le relève sans rien annoncer. Une relance (nouvelle fin de recharge) réarme les
   trois annonces. `last_cooldown_digest` retient le jour du dernier résumé.
+- **Repos plein** (site 0.52.0). L'addon n'écrit le repos qu'à la déconnexion : le site l'estime
+  ensuite, minute par minute. Dans une capitale le chiffre est sûr ; ailleurs, l'addon ne dit pas si
+  le personnage dort dans une auberge, et l'annonce part au plus tôt avec la réserve « s'il est dans
+  une auberge ». Paramètres → Repos plein coupe l'annonce d'un personnage
+  (`app_settings.rest_alert_muted`) ; son état avance quand même, si bien que la rétablir n'annonce
+  rien du passé. `notification_state.rested_characters` retient les personnages déjà au maximum :
+  relevé sans annonce au premier passage, effacé quand la case est décochée. Un personnage joué en
+  sort, et sera annoncé de nouveau à son prochain repos plein. Personnages masqués : jamais annoncés.
 - **Pas de nouvel essai.** Un envoi qui échoue (réponse non `2xx`, 10 s sans réponse, adresse
   injoignable) est noté dans le journal du serveur (`notify.failed`) et abandonné.
 - Les événements d'un passage partent un par un, dans l'ordre où ils ont été relevés.

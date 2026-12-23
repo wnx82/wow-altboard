@@ -26,11 +26,11 @@ function useNow(serverNow: string): number {
   return nowMs;
 }
 
-/** Disponibles d'abord, puis la fin de recharge la plus proche ; données inconnues en dernier. */
+/** Disponibles d'abord, puis probables, puis la fin de recharge la plus proche ; données inconnues en dernier. */
 function byNext(rows: readonly CooldownRow[], nowMs: number, soonSeconds: number): CooldownRow[] {
   const rank = (row: CooldownRow) => {
     const state = stateOf(row, nowMs, soonSeconds);
-    return AVAILABLE.has(state) ? 0 : state === "soon" || state === "cooldown" ? 1 : 2;
+    return AVAILABLE.has(state) ? 0 : state === "likely" ? 1 : state === "soon" || state === "cooldown" ? 2 : 3;
   };
   return [...rows].sort((a, b) => rank(a) - rank(b) || (expiresMs(a) ?? Number.MAX_SAFE_INTEGER) - (expiresMs(b) ?? Number.MAX_SAFE_INTEGER));
 }

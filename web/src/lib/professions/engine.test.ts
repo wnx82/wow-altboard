@@ -43,6 +43,16 @@ describe("état d'un cooldown", () => {
     assert.equal(settledState(facts({ expiresAt: null }), NOW), "unknown");
   });
 
+  test("jamais relevé chez un personnage suivi par Craft Tracker : probablement disponible, si le fichier est récent", () => {
+    assert.equal(cooldownState(facts({ expiresAt: null, tracked: true }), NOW), "likely");
+    // Les composants n'y changent rien : la disponibilité elle-même reste à vérifier.
+    assert.equal(cooldownState(facts({ expiresAt: null, tracked: true, reagents: "missing" }), NOW), "likely");
+    assert.equal(cooldownState(facts({ expiresAt: null, tracked: true, trackerSeenAt: at(-24 * 7 - 1) }), NOW), "unknown");
+    assert.equal(cooldownState(facts({ expiresAt: null, tracked: true, trackerSeenAt: null }), NOW), "unknown");
+    // Relevé une fois : la fin connue fait foi.
+    assert.equal(cooldownState(facts({ tracked: true }), NOW), "ready");
+  });
+
   test("dernier fichier Craft Tracker de plus de 7 jours : données obsolètes", () => {
     assert.equal(cooldownState(facts({ trackerSeenAt: at(-24 * 7 - 1), characterSeenAt: null }), NOW), "stale");
     assert.equal(cooldownState(facts({ trackerSeenAt: null }), NOW), "stale");

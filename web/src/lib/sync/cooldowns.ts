@@ -1,4 +1,4 @@
-import { and, between, eq, inArray, sql } from "drizzle-orm";
+import { and, between, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import type { DatabaseOrTransaction } from "@/db/client";
 import * as t from "@/db/schema";
 import { fromUnix } from "./helpers";
@@ -78,6 +78,23 @@ export async function applyCraftTracker(tx: DatabaseOrTransaction, account: Acco
           .from(t.characters)
           .where(and(inArray(t.characters.guid, guids), eq(t.characters.accountId, scope.accountId)));
   const ids = new Map(rows.map((row) => [row.guid, row.id]));
+
+  // Cité par le fichier, même sans recharge : l'addon suit ce personnage. Même pour un fichier déjà reçu,
+  // et jamais ramené à un fichier plus ancien.
+  if (rows.length > 0) {
+    await tx
+      .update(t.characters)
+      .set({ craftTrackerAt: observedAt })
+      .where(
+        and(
+          inArray(
+            t.characters.id,
+            rows.map((row) => row.id),
+          ),
+          or(isNull(t.characters.craftTrackerAt), lt(t.characters.craftTrackerAt, observedAt)),
+        ),
+      );
+  }
 
   let rejected = 0;
   const entries: Entry[] = [];
