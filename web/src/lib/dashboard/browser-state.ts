@@ -2,7 +2,7 @@
 // l'adresse de la page : il survit à l'ouverture d'une fiche puis au retour, et se partage par lien.
 // Les paramètres absents valent l'état par défaut ; une valeur illisible est ignorée.
 
-export const SORT_KEYS = ["level", "name", "itemLevel", "money", "activity", "progress"] as const;
+export const SORT_KEYS = ["level", "name", "itemLevel", "money", "activity", "progress", "rest"] as const;
 export type SortKey = (typeof SORT_KEYS)[number];
 export type Sort = { key: SortKey; descending: boolean };
 
@@ -68,6 +68,7 @@ const SORT_VALUES: Record<SortKey, string> = {
   money: "or",
   activity: "activite",
   progress: "progression",
+  rest: "repos",
 };
 
 const PARAMS = {

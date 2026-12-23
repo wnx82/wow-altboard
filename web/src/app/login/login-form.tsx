@@ -5,7 +5,8 @@ import { loginAction, type LoginState } from "@/lib/auth/actions";
 
 const initialState: LoginState = {};
 
-export function LoginForm({ next }: { next: string }) {
+/** `fallback` : la connexion par Cloudflare Access est proposée au-dessus ; le formulaire passe au second plan. */
+export function LoginForm({ next, fallback }: { next: string; fallback: boolean }) {
   const [state, action, pending] = useActionState(loginAction, initialState);
 
   return (
@@ -13,7 +14,7 @@ export function LoginForm({ next }: { next: string }) {
       <input type="hidden" name="next" value={next} />
       <label className="block">
         <span className="eyebrow">Adresse e-mail</span>
-        <input className="field mt-1.5" type="email" name="email" autoComplete="username" required autoFocus />
+        <input className="field mt-1.5" type="email" name="email" autoComplete="username" required autoFocus={!fallback} />
       </label>
       <label className="block">
         <span className="eyebrow">Mot de passe</span>
@@ -24,7 +25,7 @@ export function LoginForm({ next }: { next: string }) {
           {state.error}
         </p>
       )}
-      <button className="button w-full" data-variant="primary" type="submit" disabled={pending}>
+      <button className="button w-full" data-variant={fallback ? undefined : "primary"} type="submit" disabled={pending}>
         {pending ? "Connexion…" : "Se connecter"}
       </button>
     </form>

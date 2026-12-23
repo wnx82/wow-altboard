@@ -33,6 +33,8 @@ export type CharacterListItem = {
   level: number | null;
   xp: number | null;
   xpMax: number | null;
+  /** Expérience reposée au dernier relevé ; null sans repos (lib/wow/rest.ts en tire le pourcentage). */
+  restedXp: number | null;
   guild: string | null;
   zone: string | null;
   moneyCopper: number | null;
@@ -66,6 +68,7 @@ export async function listCharacters(db: Database): Promise<CharacterListItem[]>
         level: t.characters.level,
         xp: t.characters.xp,
         xpMax: t.characters.xpMax,
+        restedXp: t.characters.restedXp,
         guild: t.characters.guild,
         zone: t.characters.zone,
         moneyCopper: t.characters.moneyCopper,
@@ -135,6 +138,7 @@ export async function listCharacters(db: Database): Promise<CharacterListItem[]>
     level: row.level,
     xp: row.xp,
     xpMax: row.xpMax,
+    restedXp: row.restedXp,
     guild: row.guild,
     zone: row.zone,
     moneyCopper: row.moneyCopper,

@@ -244,6 +244,18 @@ dans les fichiers analysés. 13 à 41 clés par personnage.
 Les métadonnées (nom, qualité, icône, lien) ne sont **pas** dans le personnage : elles sont dans
 `AltBoardDB.items[itemKey]`.
 
+### 5.7 Repos (`rested`)
+
+Le site l'affiche en part du niveau (`rested / xpMax`), comme l'addon, et l'estime à l'instant présent
+(`web/src/lib/wow/rest.ts`), car il monte hors jeu : 5 % du niveau par 8 heures dans une auberge ou une
+capitale, quatre fois moins vite ailleurs, 150 % au plus (règles de WoW Classic).
+
+- Vérifié sur des fichiers réels : le plafond (`5400` pour `xpMax = 3600`, `600` pour `400`) et le gain
+  en capitale (`62` → `188` en 7 249 s à Stormwind, `xpMax = 10100` : 126 contre 127 attendus).
+- Non vérifié : le gain hors auberge, faute de relevés sans expérience gagnée entre les deux.
+- L'addon n'enregistre pas si le personnage est dans une auberge. Hors capitale, le site donne donc une
+  fourchette, du gain hors auberge à celui d'une auberge.
+
 ## 6. Référentiel `items`
 
 Table à clé `itemKey`, partagée par tous les personnages du compte (357 et 143 entrées).

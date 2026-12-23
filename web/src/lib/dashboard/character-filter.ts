@@ -4,6 +4,7 @@
 import type { Filters, GoalState, Sort, SortKey } from "@/lib/dashboard/browser-state";
 import type { CharacterListItem } from "@/lib/dashboard/queries";
 import { classLabel, MAX_LEVEL } from "@/lib/wow/format";
+import { estimateRest } from "@/lib/wow/rest";
 import { fold } from "./inventory-view";
 
 export const collator = new Intl.Collator("fr", { sensitivity: "base", numeric: true });
@@ -13,7 +14,7 @@ export function goalState(goals: CharacterListItem["goals"]): GoalState {
   return goals.done < goals.total ? "open" : "done";
 }
 
-function sortValue(character: CharacterListItem, key: SortKey): number | string | null {
+function sortValue(character: CharacterListItem, key: SortKey, now: Date): number | string | null {
   switch (key) {
     case "name":
       return character.name;
@@ -28,6 +29,11 @@ function sortValue(character: CharacterListItem, key: SortKey): number | string 
     case "progress":
       // Au niveau maximum, aucune progression : rangé avec les personnages sans expérience connue.
       return character.xp !== null && character.xpMax && (character.level === null || character.level < MAX_LEVEL) ? character.xp / character.xpMax : null;
+    case "rest": {
+      // Le repos certain ; à minimum égal, celui que donnerait une auberge.
+      const rest = estimateRest(character, now);
+      return rest && rest.low + rest.high / 1000;
+    }
   }
 }
 
@@ -57,11 +63,11 @@ export function filterCharacters<T extends CharacterListItem>(characters: T[], {
   });
 }
 
-/** Tri stable : valeurs absentes toujours à la fin, quel que soit le sens ; à égalité, le nom. */
-export function sortCharacters<T extends CharacterListItem>(characters: T[], sort: Sort): T[] {
+/** Tri stable : valeurs absentes toujours à la fin, quel que soit le sens ; à égalité, le nom. `now` : instant du repos estimé. */
+export function sortCharacters<T extends CharacterListItem>(characters: T[], sort: Sort, now = new Date()): T[] {
   return [...characters].sort((a, b) => {
-    const left = sortValue(a, sort.key);
-    const right = sortValue(b, sort.key);
+    const left = sortValue(a, sort.key, now);
+    const right = sortValue(b, sort.key, now);
     if (left === null || right === null) return left === right ? collator.compare(a.name, b.name) : left === null ? 1 : -1;
     const order = typeof left === "string" ? collator.compare(left, right as string) : left - (right as number);
     return (sort.descending ? -order : order) || collator.compare(a.name, b.name);

@@ -7,6 +7,7 @@ import { getDatabase } from "@/db/client";
 import { adminUsers } from "@/db/schema";
 import { describeError } from "@/lib/errors";
 import { clientKey, RateLimiter } from "@/lib/rate-limit";
+import { safeNext } from "./next-path";
 import { verifyAgainstDummy, verifyPassword } from "./password";
 import { clearSessionCookie, createSession, deleteSession, setSessionCookie } from "./session";
 
@@ -14,12 +15,6 @@ export type LoginState = { error?: string };
 
 const ATTEMPTS = { max: 5, windowMs: 15 * 60_000 };
 const limiter = new RateLimiter();
-
-/** Destination après connexion : uniquement un chemin interne, jamais une URL fournie telle quelle. */
-function safeNext(value: FormDataEntryValue | null): string {
-  const next = typeof value === "string" ? value : "";
-  return next.startsWith("/") && !next.startsWith("//") && !next.includes("\\") ? next : "/";
-}
 
 export async function loginAction(_previous: LoginState, formData: FormData): Promise<LoginState> {
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
@@ -55,5 +50,6 @@ export async function loginAction(_previous: LoginState, formData: FormData): Pr
 
 export async function logoutAction(): Promise<void> {
   await deleteSession(getDatabase(), await clearSessionCookie());
-  redirect("/login");
+  // Le paramètre retient /login de rouvrir aussitôt une session par Cloudflare Access.
+  redirect("/login?acces=sortie");
 }

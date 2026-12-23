@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useActionState, useState } from "react";
+import { RestCell } from "@/components/character-list-views";
 import { ScrollRegion } from "@/components/scroll-region";
 import { ClassAvatar, Meter, ProfessionIcon } from "@/components/ui";
 import {
@@ -28,7 +29,7 @@ export type Choice = { value: string; label: string };
 
 /** Plus haut niveau d'un métier à WoW Forever. */
 const PROFESSION_CAP = 300;
-const COLUMNS = 7;
+const COLUMNS = 8;
 
 function Status({ state }: { state: RosterFormState }) {
   if (!state.error && !state.saved) return null;
@@ -268,6 +269,9 @@ export function RosterTable({ account, classes, professions }: { account: Roster
               <th scope="col" className="num">
                 Niveau
               </th>
+              <th scope="col" className="num">
+                Repos
+              </th>
               <th scope="col">Métier 1</th>
               <th scope="col">Métier 2</th>
               <th scope="col">Héritage</th>
@@ -295,6 +299,9 @@ export function RosterTable({ account, classes, professions }: { account: Roster
                       <CharacterName character={character} />
                     </td>
                     <td className="num">{character.level ?? "—"}</td>
+                    <td className="num">
+                      <RestCell rest={character.rest} />
+                    </td>
                     <td>
                       <ProfessionCell profession={character.professions[0]} />
                     </td>
@@ -345,6 +352,9 @@ export function RosterTable({ account, classes, professions }: { account: Roster
                     )}
                   </td>
                   <td className="num">{row.character?.level ?? "—"}</td>
+                  <td className="num">
+                    <RestCell rest={row.character?.rest ?? null} />
+                  </td>
                   <td>
                     <ProfessionCell profession={row.professions[0]} />
                   </td>

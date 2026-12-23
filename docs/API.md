@@ -625,6 +625,6 @@ Une ligne JSON par requête de synchronisation, sans jamais de jeton ni de conte
 
 Autres événements : `sync.rejected` (statut, code), `sync.failed`, `sync.unavailable`, `sync.busy`
 (`stage` : `queue` pour la file pleine ou l'attente dépassée, `lock` pour le verrou),
-`auth.login.succeeded`, `auth.login.failed`, `agent_token.created`, `agent_token.revoked`, `export.xlsx`,
+`auth.login.succeeded`, `auth.login.failed`, `auth.access.succeeded`, `auth.access.failed` (`reason` : code du refus), `agent_token.created`, `agent_token.revoked`, `export.xlsx`,
 `export.inventory`, `export.finances`, `notify.sent`, `notify.failed`
 ([NOTIFICATIONS § Journal](NOTIFICATIONS.md#journal)).

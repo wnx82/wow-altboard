@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ScrollRegion } from "@/components/scroll-region";
 import type { CharacterListItem } from "@/lib/dashboard/queries";
 import { classKey, classLabel, formatDateTime, formatItemLevel, formatRelative, levelProgressPercent } from "@/lib/wow/format";
+import { estimateRest, formatRest, REST_CAP, restDetail, type Rest } from "@/lib/wow/rest";
 import { ClassAvatar, FactionBadge, Meter, Money, ProfessionIcon, RankMedal } from "./ui";
 
 // Les deux vues de la liste des personnages de l'accueil : cartes et tableau.
@@ -23,11 +24,22 @@ export function TagList({ tags, className = "" }: { tags: string[]; className?: 
   );
 }
 
+/** Repos estimé d'un personnage, dans une cellule de tableau. */
+export function RestCell({ rest }: { rest: Rest | null }) {
+  if (!rest) return <span className="text-faint">—</span>;
+  return (
+    <span className={`whitespace-nowrap ${rest.low >= REST_CAP ? "text-ok" : ""}`} title={restDetail(rest)}>
+      {formatRest(rest)}
+    </span>
+  );
+}
+
 const rankTitle = (rank: number) => (rank === 1 ? "Le plus haut niveau" : `${rank}e plus haut niveau`);
 
 export function CharacterCard({ character, now, rank }: { character: CharacterListItem; now: Date; rank?: number }) {
   const professions = [...character.professions].sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary)).slice(0, 2);
   const others = character.professions.length - professions.length;
+  const rest = estimateRest(character, now);
 
   return (
     <article className="panel character-card h-full p-5" data-class={classKey(character.class)}>
@@ -66,6 +78,16 @@ export function CharacterCard({ character, now, rank }: { character: CharacterLi
             <span className="tabular-nums">{levelProgressPercent(character.level, character.xp, character.xpMax)} %</span>
           </div>
           <Meter value={character.xp} max={character.xpMax} label="Progression du niveau" />
+        </div>
+      )}
+
+      {rest && (
+        <div className="mt-3" title={restDetail(rest)}>
+          <div className="mb-1 flex items-baseline justify-between text-xs text-muted">
+            <span>Repos</span>
+            <span className="tabular-nums">{formatRest(rest)}</span>
+          </div>
+          <Meter value={rest.low} max={REST_CAP} label={`Repos de ${character.name}, sur un maximum de ${REST_CAP} % du niveau`} tone="rest" />
         </div>
       )}
 
@@ -138,7 +160,7 @@ export function CharacterCard({ character, now, rank }: { character: CharacterLi
 export function CharacterTable({ characters, now, ranks }: { characters: CharacterListItem[]; now: Date; ranks: Ranks }) {
   return (
     <ScrollRegion className="panel overflow-x-auto" label="Personnages">
-      <table className="data-table min-w-[1060px]">
+      <table className="data-table min-w-[1140px]">
         <caption className="sr-only">Personnages</caption>
         <thead>
           <tr>
@@ -146,6 +168,9 @@ export function CharacterTable({ characters, now, ranks }: { characters: Charact
             <th scope="col">Classe</th>
             <th scope="col" className="num">
               Niveau
+            </th>
+            <th scope="col" className="num">
+              Repos
             </th>
             <th scope="col" className="num">
               Niv. d&apos;objet
@@ -189,6 +214,9 @@ export function CharacterTable({ characters, now, ranks }: { characters: Charact
                 {levelProgressPercent(character.level, character.xp, character.xpMax) !== null && (
                   <span className="block text-xs text-muted">{levelProgressPercent(character.level, character.xp, character.xpMax)} %</span>
                 )}
+              </td>
+              <td className="num">
+                <RestCell rest={estimateRest(character, now)} />
               </td>
               <td className="num">{formatItemLevel(character.itemLevel)}</td>
               <td className="num">

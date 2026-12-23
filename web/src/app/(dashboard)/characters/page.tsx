@@ -13,6 +13,7 @@ import { listRosterAccounts, listRosterHeritage, listRosterSlots } from "@/lib/r
 import { buildRosterView, type HeritageEntry, type RosterAccount } from "@/lib/roster/view";
 import { accountArt } from "@/lib/wow/art";
 import { classKey, classLabel } from "@/lib/wow/format";
+import { estimateRest } from "@/lib/wow/rest";
 import { type Choice, HeritageSlotSelect, HeritageToggle, ImportPlanForm, RosterTable } from "./roster-forms";
 
 export const metadata: Metadata = { title: "Personnages" };
@@ -27,7 +28,7 @@ export default async function CharactersPage() {
   const board = await loadCooldownBoard(db, characters, now);
   const view = buildRosterView({
     accounts,
-    characters: characters.map((character) => ({ ...character, accountId: character.account.id })),
+    characters: characters.map((character) => ({ ...character, accountId: character.account.id, rest: estimateRest(character, now) })),
     slots,
     heritage,
     cooldowns: board.rows,

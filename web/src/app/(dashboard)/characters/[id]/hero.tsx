@@ -4,6 +4,7 @@ import { maxLevelPlaytime } from "@/lib/dashboard/level-times";
 import type { CharacterDetail, CharacterLink } from "@/lib/dashboard/queries";
 import { classIconUrl } from "@/lib/wow/icons";
 import { classKey, classLabel, formatDateTime, formatDuration, formatInteger, formatItemLevel, formatRelative, MAX_LEVEL, progressPercent } from "@/lib/wow/format";
+import { estimateRest, formatRest, REST_CAP, restDetail } from "@/lib/wow/rest";
 
 // En-tête de la fiche : voisins, identité, dates et tuiles de la vue générale.
 
@@ -67,6 +68,7 @@ export function CharacterHero({ character, neighbors, now }: { character: Charac
 export function OverviewTiles({ character, now }: { character: CharacterDetail; now: Date }) {
   const totalPlayed = character.playtime?.totalSeconds ?? null;
   const atMaxLevel = character.level !== null && character.level >= MAX_LEVEL;
+  const rest = estimateRest(character, now);
   const maxLevel = maxLevelPlaytime(character.playtime, character.level);
   const measured = character.playtime?.measuredAt ? `Relevé ${formatRelative(character.playtime.measuredAt, now)}` : null;
   return (
@@ -93,7 +95,20 @@ export function OverviewTiles({ character, now }: { character: CharacterDetail; 
       />
       <StatTile label="Niveau d'objet" value={formatItemLevel(character.itemLevel)} />
       <StatTile label="Or" value={<Money copper={character.moneyCopper} />} />
-      <StatTile label="XP reposée" value={formatInteger(character.restedXp)} />
+      <StatTile
+        label="Repos"
+        value={rest ? formatRest(rest) : "—"}
+        hint={
+          rest ? (
+            <>
+              <Meter value={rest.low} max={REST_CAP} label={`Repos, sur un maximum de ${REST_CAP} % du niveau`} tone="rest" />
+              <span className="mt-1 block">{restDetail(rest)}</span>
+            </>
+          ) : atMaxLevel ? (
+            "Sans objet au niveau maximum"
+          ) : undefined
+        }
+      />
       {totalPlayed !== null && (
         <StatTile
           label="Temps de jeu"

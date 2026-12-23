@@ -59,7 +59,7 @@ que le schéma du serveur. Toute décision métier (fraîcheur, historique) est 
 | `src/lib/goals` | Objectifs par personnage : évaluation, modèles, tableau d'un modèle par personnage |
 | `src/lib/notebook` | Carnet d'un personnage : note libre et étiquettes |
 | `src/lib/checklists` | Listes à cocher chaque jour ou chaque semaine : périodes (heure de Bruxelles), tâches, coches |
-| `src/lib/auth` | Mots de passe scrypt, sessions en base, cookie, mot de passe redemandé avant une suppression définitive |
+| `src/lib/auth` | Mots de passe scrypt, connexion par le jeton de Cloudflare Access, sessions en base, cookie, mot de passe redemandé avant une suppression définitive |
 | `src/lib/xlsx` | Écriture XLSX sans dépendance |
 | `src/lib/notify` | Notifications sortantes : réglages, événements relevés chaque minute (dont les cooldowns de métier, `cooldowns.ts`), envoi au webhook ([NOTIFICATIONS](NOTIFICATIONS.md)) |
 | `src/lib/read-tokens.ts` | Jetons de lecture (`wabr_`) de `GET /api/read/professions`, distincts des jetons d'agent ([SECURITY](SECURITY.md)) |

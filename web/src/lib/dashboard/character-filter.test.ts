@@ -16,6 +16,7 @@ function character(id: number, name: string, extra: Partial<CharacterListItem> =
     level: 10,
     xp: null,
     xpMax: null,
+    restedXp: null,
     guild: null,
     zone: null,
     moneyCopper: null,
@@ -92,4 +93,17 @@ test("tri par progression : le niveau maximum n'en a pas, il passe à la fin", (
   ];
   assert.deepEqual(sortCharacters(list, { key: "progress", descending: false }).map((c) => c.name), ["Low", "Mid", "Max"]);
   assert.deepEqual(sortCharacters(list, { key: "progress", descending: true }).map((c) => c.name), ["Mid", "Low", "Max"]);
+});
+
+test("tri par repos : le minimum certain d'abord, le niveau maximum à la fin", () => {
+  const list = [
+    character(1, "Max", { level: 60, xpMax: 217_400 }),
+    character(2, "Ville", { xpMax: 100, restedXp: 20, zone: "Forgefer" }),
+    character(3, "Bois", { xpMax: 100, restedXp: 25, zone: "Bois de la Pénombre" }),
+    character(4, "Plein", { xpMax: 100, restedXp: 150 }),
+  ];
+  // Un jour après le relevé : Ville 35 %, Bois 29 à 40 %.
+  const now = new Date("2026-11-21T10:00:00Z");
+  assert.deepEqual(sortCharacters(list, { key: "rest", descending: true }, now).map((c) => c.name), ["Plein", "Ville", "Bois", "Max"]);
+  assert.deepEqual(sortCharacters(list, { key: "rest", descending: false }, now).map((c) => c.name), ["Bois", "Ville", "Plein", "Max"]);
 });

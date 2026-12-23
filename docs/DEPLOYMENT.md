@@ -33,7 +33,8 @@ désinstallé le même jour : voir [Ancien hôte : contabo](#ancien-hôte--conta
 - **Cloudflare** termine TLS et compresse : la compression reste désactivée dans l'application.
   Les en-têtes de sécurité de l'application arrivent tels quels au navigateur.
 - **Cloudflare Access** : le tableau de bord exige une adresse autorisée par « HomeTunnelGuard »,
-  puis son propre mot de passe. `/api/sync` y échappe, l'agent ne sachant pas s'y authentifier :
+  puis ouvre la session du compte de même adresse, sans mot de passe (site 0.51.0,
+  [SECURITY](SECURITY.md#tableau-de-bord)). `/api/sync` y échappe, l'agent ne sachant pas s'y authentifier :
   seul son jeton le protège.
 - **Adresse du client** : l'en-tête de confiance est `cf-connecting-ip`, posé par Cloudflare. Le
   port restant joignable du réseau local, un poste de ce réseau pourrait le falsifier et contourner
@@ -120,6 +121,19 @@ dans l'interface, page **Machines**.
 Les commandes ponctuelles passent par le service `tools`, jamais par `web` : lancée depuis `web`,
 une commande hériterait de la sonde de santé, serait jugée en mauvaise santé (aucun serveur
 n'écoute) et redémarrée par autoheal au milieu de la saisie.
+
+### Connexion par Cloudflare Access
+
+Le compte du tableau de bord doit porter **la même adresse e-mail** que celle donnée à Access ; sinon
+la page de connexion l'indique et demande le mot de passe. Créer alors un compte à cette adresse,
+par la commande ci-dessus.
+
+`WOW_ACCESS_TEAM_DOMAIN` et `WOW_ACCESS_AUD` ont leur valeur de production dans `compose.yaml`.
+L'étiquette change si l'application Access est recréée : la connexion automatique est alors refusée
+(`auth.access.failed`, `ERR_JWT_CLAIM_VALIDATION_FAILED`) et le mot de passe redemandé. La nouvelle
+se lit dans Zero Trust (**Access > Applications**, « Application Audience (AUD) Tag »), ou dans le
+paramètre `kid` de la redirection que renvoie `https://wow.ekreativ.be`. Pour revenir au mot de passe
+seul, les laisser vides dans l'environnement de la pile, puis **Deploy**.
 
 ## Sauvegarde
 

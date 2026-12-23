@@ -18,6 +18,12 @@ x-app: &app
     # Posé par Cloudflare, devant le tunnel. Le port n'étant joignable que du réseau local, seul
     # un poste du réseau local pourrait le falsifier.
     WOW_TRUSTED_IP_HEADER: ${WOW_TRUSTED_IP_HEADER:-cf-connecting-ip}
+    # Connexion sans mot de passe par Cloudflare Access (docs/DEPLOYMENT.md) : équipe et étiquette
+    # « Application Audience » de l'application qui couvre le site. Ni l'une ni l'autre n'est
+    # secrète : la redirection vers la page de connexion d'Access les montre à tout visiteur.
+    # « - » et non « :- » : une valeur vide dans l'environnement de la pile désactive la connexion.
+    WOW_ACCESS_TEAM_DOMAIN: ${WOW_ACCESS_TEAM_DOMAIN-wnx.cloudflareaccess.com}
+    WOW_ACCESS_AUD: ${WOW_ACCESS_AUD-c727584a525b76b2ffc2cba0e34e48f421faebbe2af516a198b0cf813706db15}
     # État des serveurs de jeu : adresses sondées en TCP par « web ». Vides, rien n'est sondé.
     WOW_STATUS_AUTH_TARGETS: ${WOW_STATUS_AUTH_TARGETS:-}
     WOW_STATUS_GAME_TARGETS: ${WOW_STATUS_GAME_TARGETS:-}

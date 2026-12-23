@@ -4,6 +4,32 @@ Deux versions, chacune en SemVer : le **site** (`web/package.json`) et l'**agent
 (`agent/Directory.Build.props`, étiquette `agent-vX.Y.Z` pour une release). Le pied de page du
 tableau de bord affiche les deux. Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## Site 0.51.0 — 2026-12-23
+
+Connexion sans saisie derrière Cloudflare Access, et repos de chaque personnage en pourcentage. Pas
+de migration.
+
+### Ajouté
+
+- **Connexion automatique** : le site reconnaît l'identité que Cloudflare Access a déjà vérifiée et
+  ouvre la session du compte de même adresse, sans e-mail ni mot de passe. Le formulaire reste en
+  secours : adresse sans compte ici, Access indisponible, ou après une déconnexion (un bouton permet
+  alors de revenir). Les suppressions définitives redemandent toujours le mot de passe. Réglage :
+  `WOW_ACCESS_TEAM_DOMAIN` et `WOW_ACCESS_AUD` ([DEPLOYMENT](docs/DEPLOYMENT.md#connexion-par-cloudflare-access)).
+- **Repos** de chaque personnage, en part du niveau (150 % au plus) : cartes et tableau de l'accueil
+  (et tri « Repos »), page Personnages, fiche. Il est estimé à l'instant présent, puisqu'il monte hors
+  jeu : un chiffre dans une capitale, une fourchette ailleurs (« 30 à 60 % »), l'addon ne disant pas si
+  le personnage dort dans une auberge. L'infobulle donne le dernier relevé.
+
+### Modifié
+
+- Fiche d'un personnage : la tuile « XP reposée » (nombre brut) devient « Repos ».
+- Une adresse de retour après connexion qui contient un caractère de contrôle est refusée.
+
+### Technique
+
+- Dépendance `jose` : vérification des jetons signés et de leurs clés publiques.
+
 ## Site 0.50.1 — 2026-12-11
 
 Correction de la synchronisation Craft Tracker. Pas de migration.

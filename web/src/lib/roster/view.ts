@@ -1,3 +1,4 @@
+import type { Rest } from "@/lib/wow/rest";
 import { HERITAGE_PROFESSIONS, HERITAGE_RANK, professionLabel, ROSTER_COOLDOWNS } from "./catalog";
 
 // Vue de la page Personnages : pour chaque compte, les emplacements du plan (remplis ou à créer) et
@@ -13,6 +14,8 @@ export type RosterCharacterRecord = {
   realm: string;
   class: string | null;
   level: number | null;
+  /** Repos estimé ; absent quand l'appelant ne l'affiche pas. */
+  rest?: Rest | null;
   hidden: boolean;
   accountId: number;
   professions: { skillLine: number; name: string; rank: number | null; maxRank: number | null; isPrimary: boolean }[];
@@ -26,6 +29,7 @@ export type RosterCharacter = {
   realm: string;
   classToken: string | null;
   level: number | null;
+  rest: Rest | null;
   hidden: boolean;
   professions: { skillLine: number; name: string; rank: number | null; maxRank: number | null }[];
 };
@@ -111,6 +115,7 @@ function toCharacter(record: RosterCharacterRecord): RosterCharacter {
     realm: record.realm,
     classToken: record.class,
     level: record.level,
+    rest: record.rest ?? null,
     hidden: record.hidden,
     professions: record.professions.filter((profession) => profession.isPrimary).map(({ skillLine, name, rank, maxRank }) => ({ skillLine, name, rank, maxRank })),
   };

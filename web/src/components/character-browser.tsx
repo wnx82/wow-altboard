@@ -22,6 +22,7 @@ const SORTS: { key: SortKey; label: string }[] = [
   { key: "money", label: "Or" },
   { key: "activity", label: "Dernière activité" },
   { key: "progress", label: "Progression du niveau" },
+  { key: "rest", label: "Repos" },
 ];
 
 // Vue et comptes repliés vivent dans des cookies : le serveur les lit pour le premier rendu (prop
@@ -146,8 +147,8 @@ export function CharacterBrowser({
   );
 
   const visible = useMemo(
-    () => sortCharacters(filterCharacters(characters, { query, filters, favoritesOnly }), sort),
-    [characters, favoritesOnly, filters, query, sort],
+    () => sortCharacters(filterCharacters(characters, { query, filters, favoritesOnly }), sort, reference),
+    [characters, favoritesOnly, filters, query, reference, sort],
   );
 
   // replaceState plutôt que pushState : un filtre ne crée pas d'étape dans l'historique. Next.js

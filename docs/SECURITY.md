@@ -49,16 +49,17 @@ hors limites, le serveur revalide tout.
 
 | Mesure | Détail |
 |---|---|
-| Accès | toutes les pages exigent une session ; seuls `/login`, `/api/sync`, `/api/sync/agent` (jeton d'agent) et `/api/health` répondent sans, ainsi que le manifeste du site installable (`/app.webmanifest`), ses icônes (`/icons/*`, `/apple-icon.png`) et son service worker (`/sw.js`, qui ne met rien en cache), fichiers fixes sans donnée. L'agent (`/api/agent`, `/api/agent/zip`) n'est servi qu'avec une session |
+| Accès | toutes les pages exigent une session ; seuls `/login`, `/api/auth/access` (jeton signé de Cloudflare Access), `/api/sync`, `/api/sync/agent` (jeton d'agent) et `/api/health` répondent sans, ainsi que le manifeste du site installable (`/app.webmanifest`), ses icônes (`/icons/*`, `/apple-icon.png`) et son service worker (`/sw.js`, qui ne met rien en cache), fichiers fixes sans donnée. L'agent (`/api/agent`, `/api/agent/zip`) n'est servi qu'avec une session |
 | Double vérification | `src/proxy.ts` (présence du cookie) puis chaque page, action et route (session lue en base) ; le layout ne protège pas ses pages, un test refuse une page sans contrôle |
 | Mot de passe | scrypt (N=32768, r=8, p=1), sel aléatoire, comparaison à temps constant, 12 caractères minimum |
 | Session | identifiant aléatoire de 256 bits ; seule son empreinte est en base ; 30 jours ; supprimée à la déconnexion |
 | Cookie | `HttpOnly`, `SameSite=Lax`, `Secure` et préfixe `__Host-` en HTTPS (aucun `Domain`) |
-| Connexion | 5 tentatives / 15 min par client et par adresse ; message identique quel que soit le motif ; un hachage est calculé même pour un compte inexistant, pour que la durée de réponse ne le révèle pas |
-| Redirection après connexion | chemin interne uniquement (pas de redirection ouverte) |
+| Connexion par Cloudflare Access (site 0.51.0) | sans saisie : Access a déjà vérifié l'adresse e-mail et joint un jeton signé à chaque requête (`Cf-Access-Jwt-Assertion`). `/login` renvoie à `GET /api/auth/access`, qui vérifie la signature (RS256, clés publiques de l'équipe, lues par HTTPS), l'émetteur, l'application (`aud`) et l'expiration, puis ouvre la session du compte **actif de même adresse** ; aucun compte n'est créé. L'en-tête en clair `Cf-Access-Authenticated-User-Email` n'est jamais lu : un poste du réseau local pourrait l'écrire. 30 essais / 15 min par client. Refusée ou indisponible, le formulaire à mot de passe reste affiché ; après une déconnexion aussi, avec un bouton pour revenir. Sans `WOW_ACCESS_TEAM_DOMAIN` et `WOW_ACCESS_AUD`, elle n'existe pas |
+| Connexion par mot de passe | 5 tentatives / 15 min par client et par adresse ; message identique quel que soit le motif ; un hachage est calculé même pour un compte inexistant, pour que la durée de réponse ne le révèle pas |
+| Redirection après connexion | chemin interne uniquement (pas de redirection ouverte), sans barre inverse ni caractère de contrôle |
 | Réinitialisation des personnages | suppression définitive (**Paramètres**) : le mot de passe est redemandé, une session seule ne suffit pas ; 5 tentatives / 15 min par compte ; journalisée sans donnée de personnage (`settings.characters.reset`) |
 | Suppression d'un compte | suppression définitive (**Comptes**) : confirmation en deux temps et mot de passe redemandé ; 5 tentatives / 15 min, compteur distinct ; journalisée avec le seul identifiant interne et les nombres supprimés (`account.deleted`), sans référence de compte |
-| CSRF | les actions serveur de Next.js vérifient l'origine ; cookie `SameSite=Lax` ; aucune mutation par `GET` |
+| CSRF | les actions serveur de Next.js vérifient l'origine ; cookie `SameSite=Lax` ; aucune mutation par `GET`, hors l'ouverture de sa propre session par `/api/auth/access` |
 | XSS | échappement de React ; aucune insertion de HTML brut ; CSP à nonce |
 | Injection SQL | requêtes paramétrées (Drizzle) ; identifiants d'URL validés avant usage |
 | Indexation | `X-Robots-Tag: noindex, nofollow`, `robots.txt` |
@@ -218,7 +219,8 @@ Utilisateur non privilégié, système de fichiers en lecture seule, toutes capa
 `no-new-privileges`. Le port n'est publié que sur l'adresse du réseau local de l'hôte : le tunnel
 Cloudflare, dans un autre conteneur LXC, est le seul chemin depuis Internet. Connexions sortantes
 hors base : le CDN d'icônes de Blizzard, wago.tools pour la table des noms des objets (chaque jour),
-Wowhead pour les bulles des objets (à la demande, gardées en base) et, si des adresses sont
+Wowhead pour les bulles des objets (à la demande, gardées en base), les clés publiques de Cloudflare
+Access (à la connexion) et, si des adresses sont
 configurées, les sondes vers les serveurs de jeu et le webhook des notifications.
 
 ## Limites assumées
@@ -227,7 +229,8 @@ configurées, les sondes vers les serveurs de jeu et le webhook des notification
 |---|---|---|
 | Limitation de débit en mémoire | remise à zéro au redémarrage ; non partagée entre instances | Redis partagé si l'application passe à plusieurs instances |
 | Un seul niveau d'accès | tout compte du tableau de bord voit tout et gère les jetons | rôles, si d'autres personnes y accèdent |
-| Pas de second facteur dans l'application | le tableau de bord est derrière Cloudflare Access (adresses autorisées) puis le mot de passe ; `/api/sync`, exclu d'Access, n'est protégé que par le jeton d'agent | TOTP si Access est retiré |
+| Pas de second facteur dans l'application | depuis le site 0.51.0, Cloudflare Access est la seule barrière d'un visiteur dont l'adresse a un compte ici : qui ouvre la boîte e-mail (ou la session Access) entre sans mot de passe. Les suppressions définitives le redemandent toujours ; `/api/sync`, exclu d'Access, n'est protégé que par le jeton d'agent | second facteur exigé dans la politique d'Access ; TOTP si Access est retiré |
 | Identité du client derrière le proxy | `cf-connecting-ip`, posé par Cloudflare ; le port de l'origine restant joignable du réseau local, un poste de ce réseau peut falsifier l'en-tête | fermer l'origine au réseau local (cloudflared dans la pile) |
+| Application Access commune à tout le domaine | « HomeTunnelGuard » couvre `*.ekreativ.be` : le jeton reçu par un autre service du domaine porte la même `aud` et ouvrirait ce site jusqu'à son expiration, si ce service le rejouait | application Access propre à `wow.ekreativ.be`, et son étiquette dans `WOW_ACCESS_AUD` |
 | Un seul rôle de base | le rôle applicatif administre l'instance PostgreSQL de la pile, dédiée à l'application | séparer migration et application si le besoin apparaît |
 | Agent non signé, confiance dans le site | l'empreinte vient du même site que l'exécutable : qui contrôle l'image du site, ou la branche `main` qui la construit, fait exécuter son code par les agents dont la mise à jour automatique est active. Le jeton seul ne suffit pas : il ne change ni l'exécutable servi ni son empreinte | signature de l'exécutable (Authenticode, ou clé publique embarquée dans l'agent) si d'autres personnes contribuent au dépôt ; `config set autoUpdate off` sur un PC qui ne doit pas suivre |
