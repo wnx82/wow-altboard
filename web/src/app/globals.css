@@ -1974,6 +1974,21 @@ body {
   .gear-others { margin-top: 0.55rem; }
   .gear-others summary { cursor: pointer; font-size: 0.75rem; color: var(--muted); }
   .gear-others summary:hover { color: var(--gold); }
+  /* Téléphone : chaque emplacement devient une carte à pleine largeur, ses colonnes l'une sous l'autre,
+     pour lire un effet d'enchantement sans faire glisser le tableau. data-label redit l'en-tête. */
+  @media (max-width: 767px) {
+    .bis-table, .bis-table :is(tbody, tr, th, td) { display: block; }
+    .bis-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .bis-table tbody > tr { padding: 0.8rem 0.9rem; border-bottom: 1px solid var(--line); }
+    .bis-table tbody > tr:last-child { border-bottom: 0; }
+    .bis-table tbody > tr[data-done] { box-shadow: inset 3px 0 0 var(--ok); }
+    .data-table.bis-table tbody > tr > :is(th, td) { padding: 0; border: 0; }
+    .data-table.bis-table tbody > tr > th:first-child:not([colspan]) { position: static; margin-bottom: 0.5rem; background: none; box-shadow: none; }
+    .bis-table td + td:not(:empty) { margin-top: 0.6rem; }
+    .bis-table td[data-label]:empty { display: none; }
+    .bis-table td[data-label]::before { content: attr(data-label); display: block; font-size: 0.68rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--faint); }
+    .bis-source { min-width: 0; }
+  }
 
   /* Fiche d'un personnage, équipement à la manière de la fenêtre Personnage du jeu : armure à gauche
      et à droite (en miroir), la classe au centre, les armes en bas. Une colonne sur téléphone. */

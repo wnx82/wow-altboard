@@ -6,6 +6,7 @@ import { startTransition, useActionState, useEffect, useMemo, useState } from "r
 import { slotLabel } from "@/lib/dashboard/gear-planner";
 import type { BisFormState } from "@/lib/wow/bis/actions";
 import type { BisLink, GearSlotId } from "@/lib/wow/bis/guide";
+import { pickList } from "@/lib/wow/bis/list-plan";
 import type { BisItem, CharacterBisView, ReservePick } from "@/lib/wow/bis/load";
 import { type BisEntry, type BisRow, CONTENT_FILTERS, type ContentFilter, DEFAULT_CONTENT, planBis, readContent } from "@/lib/wow/bis/plan";
 import { OWNED_MODES, type OwnedBuild, type OwnedItem, type OwnedMode, type OwnedPick, planOwned, topStats } from "@/lib/wow/bis/owned";
@@ -13,6 +14,7 @@ import { type BisSpec, ROLE_LABELS } from "@/lib/wow/bis/specs";
 import { weightsOf } from "@/lib/wow/bis/weights";
 import { formatRelative } from "@/lib/wow/format";
 import { BisListsView } from "./bis-lists";
+import { Enchantments, WornEnchant } from "./bis-enchants";
 import { type BisContext, HolderText, StatusBadge, Worn } from "./bis-parts";
 import { GameTooltip, ItemDetails, ItemThumb, TOOLTIP_ID, useItemTip } from "./item-slots";
 import { ScrollRegion } from "./scroll-region";
@@ -309,7 +311,7 @@ function GuideBis({ guide, content, context, now }: { guide: NonNullable<Charact
       </div>
 
       <ScrollRegion className="panel overflow-x-auto" label="BiS par emplacement">
-        <table className="data-table bis-table min-w-[980px]">
+        <table className="data-table bis-table md:min-w-[980px]">
           <caption className="sr-only">BiS niveau 60, {view.spec.label}</caption>
           <thead>
             <tr>
@@ -341,13 +343,17 @@ function GuideBis({ guide, content, context, now }: { guide: NonNullable<Charact
   );
 }
 
+/** Enchantement que la liste la plus avancée conseille à un emplacement ; null sans liste lue ou sans conseil. */
+const recommendedEnchant = ({ view }: BisContext, slot: GearSlotId): number | null =>
+  (view.lists && pickList(view.lists.data, null).slots.find((candidate) => candidate.slot === slot)?.enchant) ?? null;
+
 function SectionRow({ row, context }: { row: BisRow; context: BisContext }) {
   const { section } = row;
   const done = row.picks.length > 0 && row.picks.every((pick) => pick.status.kind === "equipped");
   const extra = row.others.length + row.loot.length;
   return (
     <tr data-done={done || undefined}>
-      <th scope="row" className="w-32 align-top">
+      <th scope="row" className="align-top md:w-32">
         <span className="font-semibold">{section.label}</span>
         {section.count > 1 && <span className="block text-xs text-faint">deux places</span>}
       </th>
@@ -357,6 +363,7 @@ function SectionRow({ row, context }: { row: BisRow; context: BisContext }) {
             <EntryLine key={`${pick.itemId}-${index}`} entry={pick} slotId={`${section.id}:pick:${index}`} context={context} strong withStatus />
           ))}
           {row.picks.length === 0 && <p className="text-xs text-faint">Aucun objet retenu pour ce contenu.</p>}
+          <Enchantments slot={section.slot} gears={row.picks.map((pick) => context.view.items[String(pick.itemId)]?.gear)} recommended={recommendedEnchant(context, section.slot)} context={context} />
           {row.owned.length > 0 && (
             <div className="rounded-md border border-[rgb(227_189_106/0.15)] px-2 py-1.5">
               <p className="eyebrow mb-1">En attendant, déjà possédé</p>
@@ -385,10 +392,10 @@ function SectionRow({ row, context }: { row: BisRow; context: BisContext }) {
           )}
         </div>
       </td>
-      <td className="align-top text-xs">
-        <Worn items={context.view.worn[section.slot] ?? []} />
+      <td className="align-top text-xs" data-label="Porté">
+        <Worn items={context.view.worn[section.slot] ?? []} slot={section.slot} context={context} />
       </td>
-      <td className="align-top text-xs">
+      <td className="align-top text-xs" data-label="Meilleur en réserve">
         <Reserve picks={context.view.reserve[section.slot] ?? []} context={context} />
       </td>
     </tr>
@@ -527,7 +534,7 @@ function OwnedBis({ mode, context, statsAction }: { mode: OwnedMode; context: Bi
       {view.owned.unread > 0 && <ReadStatsForm action={statsAction} characterId={view.character.id} unread={view.owned.unread} />}
 
       <ScrollRegion className="panel overflow-x-auto" label={fire ? "Résistance au feu par emplacement" : "Meilleur de vos objets par emplacement"}>
-        <table className="data-table bis-table min-w-[900px]">
+        <table className="data-table bis-table md:min-w-[900px]">
           <caption className="sr-only">{fire ? "Résistance au feu avec vos objets" : `Meilleur de vos objets, ${view.spec.label}`}</caption>
           <thead>
             <tr>
@@ -593,13 +600,20 @@ function OwnedRow({ pick, worn, changed, mode, context }: { pick: OwnedPick; wor
   const difference = fire ? (item?.stats.stats.fireRes ?? 0) - (worn?.item?.stats.stats.fireRes ?? 0) : pick.value - (worn?.value ?? 0);
   return (
     <tr data-done={(item !== null && !changed) || undefined}>
-      <th scope="row" className="w-32 align-top font-semibold">
+      <th scope="row" className="align-top font-semibold md:w-32">
         {label}
       </th>
       <td className="align-top">
-        {item ? <OwnedLine item={item} slotId={`owned:${place.id}`} weights={weights} fire={fire} context={context} /> : <span className="text-xs text-faint">rien de possédé</span>}
+        {item ? (
+          <div className="space-y-2">
+            <OwnedLine item={item} slotId={`owned:${place.id}`} weights={weights} fire={fire} context={context} />
+            <Enchantments slot={place.slot.id as GearSlotId} gears={[item.spec]} recommended={fire ? null : recommendedEnchant(context, place.slot.id as GearSlotId)} fire={fire} context={context} />
+          </div>
+        ) : (
+          <span className="text-xs text-faint">rien de possédé</span>
+        )}
       </td>
-      <td className="align-top text-xs">
+      <td className="align-top text-xs" data-label="Où">
         {!item ? null : !changed ? (
           <span className="badge" data-tone="ok">
             Porté
@@ -610,7 +624,7 @@ function OwnedRow({ pick, worn, changed, mode, context }: { pick: OwnedPick; wor
           <span className="text-muted">porté à l&apos;autre place</span>
         )}
       </td>
-      <td className="align-top text-xs">
+      <td className="align-top text-xs" data-label="Porté">
         {wornName ? (
           <span className="quality-text" data-quality={worn?.item?.quality ?? fallback?.quality ?? undefined}>
             {wornName}
@@ -618,9 +632,10 @@ function OwnedRow({ pick, worn, changed, mode, context }: { pick: OwnedPick; wor
         ) : (
           <span className="text-faint">rien</span>
         )}
+        {fallback && <WornEnchant slot={place.slot.id as GearSlotId} item={fallback} context={context} />}
         {fallback && !worn?.item && <span className="block text-faint">sans caractéristiques</span>}
       </td>
-      <td className="align-top text-right text-xs tabular-nums">
+      <td className="align-top text-xs tabular-nums md:text-right" data-label={fire ? "Résistance au feu" : "Écart"}>
         {fire && <span className="text-text">{item?.stats.stats.fireRes ?? 0}</span>}
         {item && changed && !(fire && difference === 0) && (
           <span className="gear-delta ml-1.5" data-tone={difference > 0 ? "up" : difference < 0 ? "down" : "same"}>

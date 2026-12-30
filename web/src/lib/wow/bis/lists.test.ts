@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import type { Holding } from "@/lib/dashboard/inventory-view";
 import type { GearSpec } from "../gear";
 import { type ListPlan, pickList, planList } from "./list-plan";
-import { type BisLists, enchantEffect, listLabel, parseBisLists } from "./lists";
+import { type BisLists, listLabel, parseBisLists } from "./lists";
 import { bossPortrait, itemSource, placeTones, readPlace } from "./sources";
 import { BOSSES } from "./sources-data";
 import { BIS_SPECS, findSpec, guideUrl, isGuideKey, listDataUrl, listKey } from "./specs";
@@ -87,18 +87,6 @@ describe("listes de wowtbc.gg", () => {
     assert.equal(pickList(later, "t1").id, "t2.5", "liste absente : le dernier palier");
     assert.equal(listLabel("t2.5").label, "BiS T2,5");
     for (const body of ["<html>", "{}", "null", page({}), page({ t1: { gear: { tail: options(1) } } })]) assert.equal(parseBisLists(body), null);
-  });
-
-  test("effet d'un enchantement traduit, ou tu quand il n'est pas une caractéristique", () => {
-    assert.equal(enchantEffect("+65 Spell Power"), "+65 puissance des sorts");
-    assert.equal(enchantEffect("Healing and Spell Damage +8"), "+8 soins et dégâts des sorts");
-    assert.equal(enchantEffect("Spell Power +6 and Armor +40"), "+6 puissance des sorts, +40 Armure");
-    assert.equal(enchantEffect("+6 Intellect and +5 Spirit"), "+6 Intelligence, +5 Esprit");
-    assert.equal(enchantEffect("Healing Spells +11, Damage Spells +4"), "+11 soins, +4 dégâts des sorts");
-    assert.equal(enchantEffect("Haste +1%"), "+1 % hâte");
-    assert.equal(enchantEffect("+2% Crit. Improves your chance to get a critical strike with ranged weapons by 2.0%."), "+2 % coup critique");
-    assert.equal(enchantEffect("Speed Increase"), "vitesse augmentée");
-    for (const text of ["Crusader. Heal self for 100 and Increases Strength by 100 for 15 sec.", "+$1220596M1% Critical Strike Chance.", "Insight", null]) assert.equal(enchantEffect(text), null);
   });
 });
 

@@ -1,6 +1,9 @@
 #!/usr/bin/env node
-// Génère web/src/lib/wow/bis/sources-data.ts : pour chaque boss et chaque enchantement que citent les
-// listes BiS et pré-BiS de wowtbc.gg, son nom français et, pour un boss, l'adresse de son portrait.
+// Génère deux fichiers de web/src/lib/wow/bis :
+// - sources-data.ts : pour chaque boss que citent les listes BiS et pré-BiS de wowtbc.gg, son nom français
+//   et l'adresse de son portrait ;
+// - enchants-data.ts : tous les enchantements permanents, leur nom français, leurs emplacements, leur
+//   effet, leurs composants et leur source.
 //
 //   node tools/make-bis-sources.mjs
 //
@@ -21,6 +24,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const OUTPUT = fileURLToPath(new URL("../web/src/lib/wow/bis/sources-data.ts", import.meta.url));
+const ENCHANTS_OUTPUT = fileURLToPath(new URL("../web/src/lib/wow/bis/enchants-data.ts", import.meta.url));
 const SPECS = fileURLToPath(new URL("../web/src/lib/wow/bis/specs.ts", import.meta.url));
 const HEADERS = { "user-agent": "wow-altboard" };
 // Deux recherches à la fois, avec une pause avant chaque lecture.
@@ -227,13 +231,126 @@ const found = await pool(sorted, async (name) => {
 });
 const sources = Object.fromEntries(sorted.map((name, index) => [name, found[index]]).filter(([, entry]) => Object.keys(entry).length > 0));
 
-const spells = [...enchants].sort(([a], [b]) => a - b);
-const translated = await pool(spells, async ([id, name]) => {
-  const french = await frenchName("spell", id);
-  if (!french || french === name) console.warn(`Sans nom français : ${name} (${id})`);
-  return french && french !== name ? french : null;
+// ---------------------------------------------------------------------------
+// 3. Enchantements du jeu
+// ---------------------------------------------------------------------------
+
+// Caractéristiques de wowtbc.gg sous les clés de lib/wow/bis/enchants.ts ; les autres (dépeçage) sont ignorées.
+const STATS = {
+  strength: "str",
+  agility: "agi",
+  stamina: "sta",
+  intellect: "int",
+  spirit: "spi",
+  bonus_armor: "armor",
+  defense: "defense",
+  dodge: "dodge",
+  crit: "crit",
+  attack_power: "ap",
+  spell_power: "spellPower",
+  spell_damage: "spellDamage",
+  spell_healing: "healing",
+  fire_damage: "fireDamage",
+  frost_damage: "frostDamage",
+  shadow_damage: "shadowDamage",
+  arcane_damage: "arcaneDamage",
+  nature_damage: "natureDamage",
+  holy_damage: "holyDamage",
+  fire_resistance: "fireRes",
+  frost_resistance: "frostRes",
+  shadow_resistance: "shadowRes",
+  arcane_resistance: "arcaneRes",
+  nature_resistance: "natureRes",
+  holy_resistance: null,
+  mp5: "mp5",
+  health: "health",
+  mana: "mana",
+  weapon_damage: "weaponDamage",
+  skinning: null,
+};
+// Livres de quête (Hache-Tripes, mont Rochenoire) : leur objet a un nom français, la quête non.
+const LIBRAMS = {
+  "Libram of Focus": 18333,
+  "Libram of Protection": 18334,
+  "Libram of Rapidity": 18332,
+  "Libram of Constitution": 11733,
+  "Libram of Rumination": 11732,
+  "Libram of Tenacity": 11734,
+  "Libram of Resilience": 11736,
+  "Libram of Voracity": 11737,
+};
+
+const plainText = (html) =>
+  html
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&quot;/g, '"')
+    .replace(/&#0?39;/g, "'")
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ")
+    .trim();
+
+/** Caractéristiques chiffrées d'un enchantement ; un chiffre que contredisent les deux textes est corrigé ou signalé. */
+function enchantStats(entry, french) {
+  const stats = {};
+  for (const [name, value] of Object.values(entry.stats ?? {}).flatMap((group) => Object.entries(group ?? {}))) {
+    // La hâte est donnée en score ; le texte la dit en %.
+    if (name === "haste") stats.haste = Number(/(\d+)%/.exec(entry.text)[1]);
+    else if (STATS[name] === undefined) console.warn(`Caractéristique inconnue : ${name} (${entry.name})`);
+    else if (STATS[name] !== null) stats[STATS[name]] = value;
+  }
+  // Autant de soins que de dégâts : de la puissance des sorts, comme le jeu l'écrit ailleurs.
+  if (stats.healing !== undefined && stats.healing === stats.spellDamage) {
+    stats.spellPower = stats.healing;
+    delete stats.healing;
+    delete stats.spellDamage;
+  }
+  let match;
+  if (Object.keys(stats).length === 0) {
+    if ((match = /^Defense \+(\d+)$/.exec(entry.text))) stats.defense = Number(match[1]);
+    else if ((match = /^Blocking \+(\d+)%$/.exec(entry.text))) stats.blockChance = Number(match[1]);
+    else if ((match = /^\+(\d+)% Crit\./.exec(entry.text))) stats.crit = Number(match[1]);
+  }
+  const numbers = (french ?? "").match(/\d+/g)?.map(Number) ?? [];
+  for (const [key, value] of Object.entries(stats)) {
+    if (numbers.length === 0 || numbers.includes(value)) continue;
+    // Un seul chiffre dans chaque texte, le même : c'est lui qui est juste.
+    const single = /^\D*(\d+)\D*$/.exec(entry.text)?.[1];
+    if (Object.keys(stats).length === 1 && numbers.length === 1 && Number(single) === numbers[0]) stats[key] = numbers[0];
+    else console.warn(`Chiffre à vérifier : ${entry.name} (${entry.id}) · ${key} ${value} · ${entry.text} · ${french}`);
+  }
+  return stats;
+}
+
+const catalog = [...pages[0].result.pageContext.enchantsData].sort((a, b) => a.id - b.id);
+for (const id of enchants.keys()) if (!catalog.some((entry) => entry.id === id)) console.warn(`Enchantement cité mais absent du catalogue : ${enchants.get(id)} (${id})`);
+const librams = Object.fromEntries(
+  await pool(Object.entries(LIBRAMS), async ([name, id]) => {
+    const [english, french] = [await get(`https://nether.wowhead.com/tooltip/item/${id}?dataEnv=16&locale=0`, { json: true }), await frenchName("item", id)];
+    if (english.name !== name) throw new Error(`L'objet ${id} n'est pas « ${name} » mais « ${english.name} ».`);
+    return [name, french ?? name];
+  }),
+);
+let untranslated = 0;
+const enchantRows = await pool(catalog, async (entry) => {
+  const tooltip = (await get(`https://nether.wowhead.com/tooltip/spell/${entry.id}?dataEnv=16&locale=2`, { json: true, optional: true })) ?? {};
+  const html = tooltip.tooltip ?? "";
+  const french = typeof tooltip.name === "string" && !/^\[.*\]$/.test(tooltip.name.trim()) ? tooltip.name.trim() : "";
+  if (french === "" || french === entry.name) untranslated++;
+  const description = plainText([...html.matchAll(/<div class="q">([\s\S]*?)<\/div>/g)].at(-1)?.[1] ?? "");
+  const reagents = plainText(/Composants:<br \/><div class="indent q1">([\s\S]*?)<\/div>/.exec(html)?.[1] ?? "");
+  const stats = enchantStats(entry, description);
+  const row = { effect: entry.effect, name: french || entry.name, slots: entry.slots };
+  if (entry.weaponTypes) row.weapons = entry.weaponTypes;
+  if (Object.keys(stats).length > 0) row.stats = stats;
+  // Les caractéristiques se traduisent dans le site ; la phrase du jeu ne sert qu'aux autres effets.
+  else if (description !== "") row.text = description;
+  else console.warn(`Sans effet lisible : ${entry.name} (${entry.id})`);
+  if (reagents !== "") row.reagents = reagents;
+  row.source = librams[entry.source] ?? entry.source;
+  row.place = entry.source_type;
+  return [entry.id, row];
 });
-const names = Object.fromEntries(spells.map(([id], index) => [id, translated[index]]).filter(([, french]) => french !== null));
 
 const lines = [
   "// Fichier généré par tools/make-bis-sources.mjs : ne pas modifier à la main.",
@@ -249,12 +366,21 @@ const lines = [
   ...Object.entries(sources).map(([name, entry]) => `  ${JSON.stringify(name)}: { ${Object.entries(entry).map(([key, value]) => `${key}: ${JSON.stringify(value)}`).join(", ")} },`),
   "};",
   "",
-  "/** Noms français des enchantements, sous l'identifiant de leur sort. */",
-  "export const ENCHANT_NAMES: Readonly<Record<string, string>> = {",
-  ...Object.entries(names).map(([id, name]) => `  ${id}: ${JSON.stringify(name)},`),
+];
+const object = (entry) => `{ ${Object.entries(entry).map(([key, value]) => `${key}: ${value !== null && typeof value === "object" && !Array.isArray(value) ? object(value) : JSON.stringify(value)}`).join(", ")} }`;
+const enchantLines = [
+  "// Fichier généré par tools/make-bis-sources.mjs : ne pas modifier à la main.",
+  "",
+  'import type { EnchantData } from "./enchants";',
+  "",
+  "/** Enchantements permanents de WoW Forever, sous l'identifiant de leur sort. */",
+  "export const ENCHANTS: Readonly<Record<string, EnchantData>> = {",
+  ...enchantRows.map(([id, row]) => `  ${id}: ${object(row)},`),
   "};",
   "",
 ];
+fs.writeFileSync(ENCHANTS_OUTPUT, enchantLines.join("\n"));
 fs.writeFileSync(OUTPUT, lines.join("\n"));
 const portraits = Object.values(sources).filter((entry) => entry.display || entry.shot || entry.thumb).length;
-console.log(`${OUTPUT} : ${portraits}/${bosses.size} portraits, ${Object.keys(names).length}/${enchants.size} noms d'enchantement.`);
+console.log(`${OUTPUT} : ${portraits}/${bosses.size} portraits.`);
+console.log(`${ENCHANTS_OUTPUT} : ${enchantRows.length} enchantements, dont ${untranslated} sans nom français.`);

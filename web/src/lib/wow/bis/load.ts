@@ -32,7 +32,7 @@ export type ReservePick = {
   bound: boolean;
 };
 
-export type WornItem = Pick<EquippedItem, "itemId" | "name" | "quality" | "itemLevel">;
+export type WornItem = Pick<EquippedItem, "itemId" | "name" | "quality" | "itemLevel" | "enchantId">;
 
 export type CharacterBisView = {
   character: { id: number; classToken: string; faction: string | null };
@@ -93,7 +93,7 @@ export async function loadCharacterBis(
   const worn: CharacterBisView["worn"] = {};
   for (const slot of plan?.slots ?? []) {
     const id = slot.slot.id as GearSlotId;
-    worn[id] = slot.equipped.map((item) => ({ itemId: item.itemId, name: item.name, quality: item.quality, itemLevel: item.itemLevel }));
+    worn[id] = slot.equipped.map((item) => ({ itemId: item.itemId, name: item.name, quality: item.quality, itemLevel: item.itemLevel, enchantId: item.enchantId }));
     reserve[id] = slot.picks.map((pick) => ({
       itemKey: pick.itemKey,
       name: pick.name,

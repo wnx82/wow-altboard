@@ -19,6 +19,7 @@ export async function loadGearPlanner(db: Database, now: Date = new Date()): Pro
         name: t.characterEquipment.name,
         quality: t.characterEquipment.quality,
         itemLevel: t.characterEquipment.itemLevel,
+        enchantId: t.characterEquipment.enchantId,
       })
       .from(t.characterEquipment)
       .orderBy(asc(t.characterEquipment.characterId), asc(t.characterEquipment.slot)),

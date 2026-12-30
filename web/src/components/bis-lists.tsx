@@ -3,13 +3,13 @@
 import { getImageProps } from "next/image";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { enchantEffect, listLabel } from "@/lib/wow/bis/lists";
+import { listLabel } from "@/lib/wow/bis/lists";
 import { type ListEntry, type ListPlan, type ListRow, pickList, planList } from "@/lib/wow/bis/list-plan";
 import type { CharacterBisView } from "@/lib/wow/bis/load";
 import type { ItemSource } from "@/lib/wow/bis/sources";
-import { ENCHANT_NAMES } from "@/lib/wow/bis/sources-data";
 import { formatRelative } from "@/lib/wow/format";
 import { itemIconUrl } from "@/lib/wow/icons";
+import { Enchantments } from "./bis-enchants";
 import { type BisContext, StatusBadge, Worn } from "./bis-parts";
 import { ItemThumb, TOOLTIP_ID } from "./item-slots";
 import { ScrollRegion } from "./scroll-region";
@@ -85,7 +85,7 @@ export function BisListsView({ lists, context, now }: { lists: NonNullable<Chara
       <Origins plan={plan} context={context} />
 
       <ScrollRegion className="panel overflow-x-auto" label={`${label} par emplacement`}>
-        <table className="data-table bis-table min-w-[940px]">
+        <table className="data-table bis-table md:min-w-[940px]">
           <caption className="sr-only">
             {label}, {view.spec.label}
           </caption>
@@ -99,7 +99,7 @@ export function BisListsView({ lists, context, now }: { lists: NonNullable<Chara
           </thead>
           <tbody>
             {plan.rows.map((row) => (
-              <Row key={row.slot.id} row={row} plan={plan} context={context} enchants={lists.data.enchants} />
+              <Row key={row.slot.id} row={row} plan={plan} context={context} names={lists.data.enchants} />
             ))}
           </tbody>
         </table>
@@ -189,13 +189,12 @@ function OriginList({ entries, context, withDetail }: { entries: ListPlan["elsew
 const itemLabel = (entry: ListEntry, context: BisContext) => context.view.items[String(entry.itemId)]?.name ?? entry.item?.name ?? `Objet n° ${entry.itemId}`;
 const quality = (entry: ListEntry, context: BisContext) => context.view.items[String(entry.itemId)]?.quality ?? entry.item?.quality ?? null;
 
-function Row({ row, plan, context, enchants }: { row: ListRow; plan: ListPlan; context: BisContext; enchants: NonNullable<CharacterBisView["lists"]>["data"]["enchants"] }) {
+function Row({ row, plan, context, names }: { row: ListRow; plan: ListPlan; context: BisContext; names: NonNullable<CharacterBisView["lists"]>["data"]["enchants"] }) {
   const { slot, pick, owned, others } = row;
-  const enchant = slot.enchant === null ? undefined : enchants[String(slot.enchant)];
-  const effect = enchantEffect(enchant?.text ?? null);
+  const gears = [...(pick ? [pick] : []), ...(owned ? [owned] : []), ...others].map((entry) => context.view.items[String(entry.itemId)]?.gear);
   return (
     <tr data-done={pick?.status.kind === "equipped" || undefined}>
-      <th scope="row" className="w-32 align-top font-semibold">
+      <th scope="row" className="align-top font-semibold md:w-32">
         {row.label}
       </th>
       <td className="align-top">
@@ -205,12 +204,7 @@ function Row({ row, plan, context, enchants }: { row: ListRow; plan: ListPlan; c
           ) : (
             <p className="text-xs text-muted">Rien : l&apos;arme conseillée se tient à deux mains.</p>
           )}
-          {enchant && (
-            <p className="text-xs text-muted">
-              <span className="text-faint">Enchantement :</span> {ENCHANT_NAMES[String(slot.enchant)] ?? enchant.name}
-              {effect && <span className="text-ok"> · {effect}</span>}
-            </p>
-          )}
+          <Enchantments slot={slot.slot} gears={gears} recommended={slot.enchant} fallback={names[String(slot.enchant)]?.name} context={context} />
           {owned && (
             <div className="rounded-md border border-[rgb(227_189_106/0.15)] px-2 py-1.5">
               <p className="eyebrow mb-1">En attendant, déjà possédé</p>
@@ -232,7 +226,7 @@ function Row({ row, plan, context, enchants }: { row: ListRow; plan: ListPlan; c
         </div>
       </td>
       <td className="align-top">{pick && <Source source={pick.source} tone={tone(pick, plan)} />}</td>
-      <td className="align-top text-xs">
+      <td className="align-top text-xs" data-label="Porté">
         <WornAt row={row} context={context} />
       </td>
     </tr>
@@ -245,7 +239,7 @@ const tone = (entry: ListEntry, plan: ListPlan) => (entry.source.place ? plan.to
 function WornAt({ row, context }: { row: ListRow; context: BisContext }) {
   const worn = context.view.worn[row.slot.slot] ?? [];
   const place = /[12]$/.exec(row.slot.id)?.[0];
-  return <Worn items={place ? worn.slice(Number(place) - 1, Number(place)) : worn} />;
+  return <Worn items={place ? worn.slice(Number(place) - 1, Number(place)) : worn} slot={row.slot.slot} context={context} />;
 }
 
 /** Un objet de la liste : vignette, nom (la bulle au survol), écart de valeur, où il est, et sa provenance en une ligne. */

@@ -1,7 +1,9 @@
 import { PLACE_LABELS, type Holding } from "@/lib/dashboard/inventory-view";
 import type { CharacterBisView, WornItem } from "@/lib/wow/bis/load";
 import type { BisStatus } from "@/lib/wow/bis/plan";
+import type { GearSlotId } from "@/lib/wow/bis/guide";
 import { classKey } from "@/lib/wow/format";
+import { WornEnchant } from "./bis-enchants";
 import type { SlotEvents, Tip } from "./item-slots";
 
 // Morceaux communs aux vues de la section BiS : listes, guide et meilleurs de vos objets.
@@ -60,8 +62,8 @@ export function HolderText({ holding, context, short }: { holding: Holding; cont
   );
 }
 
-/** Objets portés à un emplacement. */
-export function Worn({ items }: { items: WornItem[] }) {
+/** Objets portés à un emplacement, avec leur enchantement. */
+export function Worn({ items, slot, context }: { items: WornItem[]; slot: GearSlotId; context: BisContext }) {
   if (items.length === 0) return <span className="text-faint">rien</span>;
   return (
     <ul className="space-y-1">
@@ -71,6 +73,7 @@ export function Worn({ items }: { items: WornItem[] }) {
             {item.name ?? (item.itemId === null ? "objet inconnu" : `objet n° ${item.itemId}`)}
           </span>
           {item.itemLevel !== null && <span className="text-faint"> ({item.itemLevel})</span>}
+          <WornEnchant slot={slot} item={item} context={context} />
         </li>
       ))}
     </ul>

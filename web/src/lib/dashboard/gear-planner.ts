@@ -17,6 +17,8 @@ export type EquippedItem = {
   name: string | null;
   quality: number | null;
   itemLevel: number | null;
+  /** Effet de l'enchantement, lu dans le lien de l'objet ; 0 ou null sans enchantement. */
+  enchantId: number | null;
   icon: string | null;
   /** Classe et sous-classe tirées de item_specs, pour le type d'armure ; null si l'objet n'y est pas. */
   spec: Pick<ItemSpec, "itemClass" | "subclass"> | null;

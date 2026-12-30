@@ -96,10 +96,10 @@ const DATA: GearPlannerData = {
   },
   equipment: {
     "3": [
-      { slot: 5, itemId: 900, name: "Vieux plastron", quality: 1, itemLevel: 30, icon: null, spec: null },
-      { slot: 7, itemId: 903, name: "Vieilles jambières", quality: 2, itemLevel: 36, icon: null, spec: { itemClass: 4, subclass: 4 } },
-      { slot: 11, itemId: 901, name: "Vieil anneau", quality: 1, itemLevel: 18, icon: null, spec: null },
-      { slot: 16, itemId: 902, name: "Grande hache", quality: 3, itemLevel: 40, icon: null, spec: null },
+      { slot: 5, itemId: 900, name: "Vieux plastron", quality: 1, itemLevel: 30, enchantId: null, icon: null, spec: null },
+      { slot: 7, itemId: 903, name: "Vieilles jambières", quality: 2, itemLevel: 36, enchantId: null, icon: null, spec: { itemClass: 4, subclass: 4 } },
+      { slot: 11, itemId: 901, name: "Vieil anneau", quality: 1, itemLevel: 18, enchantId: null, icon: null, spec: null },
+      { slot: 16, itemId: 902, name: "Grande hache", quality: 3, itemLevel: 40, enchantId: null, icon: null, spec: null },
     ],
   },
 };
@@ -209,7 +209,7 @@ describe("page Équipement : meilleurs objets par emplacement", () => {
   test("améliorations seulement : rien n'est écarté face à un objet porté au niveau inconnu", () => {
     const data: GearPlannerData = {
       ...DATA,
-      equipment: { "3": [{ slot: 1, itemId: 904, name: "Casque mystère", quality: 2, itemLevel: null, icon: null, spec: null }] },
+      equipment: { "3": [{ slot: 1, itemId: 904, name: "Casque mystère", quality: 2, itemLevel: null, enchantId: null, icon: null, spec: null }] },
     };
     const found = planGear(data, { ...DEFAULT_PLANNER_STATE, target: "3", level: "50", upgrades: true, places: ["bags", "bank", "mail", "guild", "auctions"] }, NOW)!;
     const head = found.slots.find((candidate) => candidate.slot.id === "tete")!;

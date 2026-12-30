@@ -4,6 +4,28 @@ Deux versions, chacune en SemVer : le **site** (`web/package.json`) et l'**agent
 (`agent/Directory.Build.props`, étiquette `agent-vX.Y.Z` pour une release). Le pied de page du
 tableau de bord affiche les deux. Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## Site 0.54.0 — 2026-12-30
+
+Enchantements possibles pour chaque objet du BiS. Aucune migration.
+
+### Ajouté
+
+- **Enchantements possibles** sous chaque objet, dans les vues BiS et pré-BiS, Guide Wowhead, BiS de mes
+  objets et Résistance au feu : le conseillé par wowtbc.gg, puis les autres. D'abord ceux qui servent à
+  la spécialisation, du meilleur au moins bon ; puis les effets particuliers, les résistances et les
+  rangs inférieurs, moins chers.
+- Chaque enchantement donne son nom officiel, son effet en français, sa source et ses composants.
+- Une arme à deux mains, une arme à une main, un bouclier et un objet tenu en main gauche ont chacun
+  leur liste. Une taille, un anneau, un bijou ou une baguette est annoncé sans enchantement.
+- Colonne **Porté** : l'enchantement actuel de chaque objet, ou « sans enchantement ».
+- `tools/make-bis-sources.mjs` écrit aussi `enchants-data.ts` : les 216 enchantements permanents de WoW
+  Forever.
+
+### Modifié
+
+- Sur téléphone, les tableaux de la section BiS deviennent des cartes à pleine largeur, une par
+  emplacement : plus besoin de les faire glisser.
+
 ## Site 0.53.0 — 2026-12-30
 
 BiS et pré-BiS de chaque personnage, avec la photo des boss et une couleur par donjon ou raid. Aucune

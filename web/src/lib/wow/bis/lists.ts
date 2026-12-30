@@ -25,7 +25,8 @@ export type BisList = { id: string; slots: ListSlot[] };
 
 /** Objet cité par une liste ; name est le nom anglais, source et place viennent du site (« Kathris the Haunted », « Hyjal Summit »). */
 export type ListItem = { name: string; quality: number | null; icon: string | null; twoHand: boolean; source: string | null; place: string | null };
-export type ListEnchant = { name: string; text: string | null };
+/** Enchantement cité ; name est le nom anglais, qui sert quand enchants-data.ts ne le connaît pas encore. */
+export type ListEnchant = { name: string };
 
 export type BisLists = { lists: BisList[]; items: Record<string, ListItem>; enchants: Record<string, ListEnchant> };
 
@@ -76,7 +77,7 @@ const gear = z.object({
   source: text.optional(),
   source_type: text.optional(),
 });
-const enchant = z.object({ id: itemId, name: text.min(1), text: z.string().trim().max(400).optional() });
+const enchant = z.object({ id: itemId, name: text.min(1) });
 
 const readOptions = (options: z.infer<typeof option>[]): ListOption[] => options.slice(0, MAX_OPTIONS).map((entry) => ({ itemId: entry.id, delta: entry.delta ?? null }));
 const orNull = (value: string | undefined) => (value === undefined || value === "" ? null : value);
@@ -131,7 +132,7 @@ export function parseBisLists(body: string): BisLists | null {
   const enchants: BisLists["enchants"] = {};
   for (const value of enchantsData) {
     const read = enchant.safeParse(value);
-    if (read.success && citedEnchants.has(read.data.id)) enchants[String(read.data.id)] = { name: read.data.name, text: orNull(read.data.text) };
+    if (read.success && citedEnchants.has(read.data.id)) enchants[String(read.data.id)] = { name: read.data.name };
   }
   return { lists, items, enchants };
 }
@@ -142,47 +143,4 @@ export function listLabel(id: string): { label: string; hint: string } {
   if (id === "pre-raid-realistic") return { label: "Pré-BiS accessible", hint: "Le pré-BiS sans aucun objet épique ni butin du monde lié quand équipé : ce qui s'obtient sans fortune ni chance" };
   const tier = id.slice(1).replace(".", ",");
   return { label: `BiS T${tier}`, hint: `Le meilleur équipement du palier ${tier}, raids compris, sans JcJ classé ni épique du monde lié quand équipé` };
-}
-
-const STAT_WORDS: Readonly<Record<string, string>> = {
-  strength: "Force",
-  agility: "Agilité",
-  stamina: "Endurance",
-  intellect: "Intelligence",
-  spirit: "Esprit",
-  "all stats": "toutes les caractéristiques",
-  "all resistances": "toutes les résistances",
-  armor: "Armure",
-  defense: "Défense",
-  hp: "points de vie",
-  haste: "hâte",
-  "spell power": "puissance des sorts",
-  "healing spells": "soins",
-  "damage spells": "dégâts des sorts",
-  "healing and spell damage": "soins et dégâts des sorts",
-  "weapon damage": "dégâts de l'arme",
-  "shadow damage": "dégâts d'Ombre",
-  "fire damage": "dégâts de Feu",
-  "frost damage": "dégâts de Givre",
-  "holy damage": "dégâts du Sacré",
-  "nature damage": "dégâts de Nature",
-  "arcane damage": "dégâts des Arcanes",
-  crit: "coup critique",
-};
-
-/** Effet d'un enchantement en français (« +65 puissance des sorts ») ; null quand il ne se réduit pas à des caractéristiques. */
-export function enchantEffect(effect: string | null): string | null {
-  if (effect === null) return null;
-  if (/^speed increase$/i.test(effect)) return "vitesse augmentée";
-  // « +2% Crit. Improves your chance… » : la première phrase suffit.
-  const [first] = effect.split(/\.\s/);
-  const parts = first.split(/,\s*|\s+and\s+(?=\+|[A-Z][a-z ]*\+)/);
-  const translated = parts.map((part) => {
-    const match = /^\+(\d+)(%?)\s+([A-Za-z ]+)$/.exec(part) ?? /^([A-Za-z ]+?)\s+\+(\d+)(%?)$/.exec(part);
-    if (!match) return null;
-    const [value, percent, name] = /^\d/.test(match[1]) ? [match[1], match[2], match[3]] : [match[2], match[3], match[1]];
-    const word = STAT_WORDS[name.trim().toLowerCase()];
-    return word ? `+${value}${percent ? " %" : ""} ${word}` : null;
-  });
-  return translated.includes(null) ? null : translated.join(", ");
 }
