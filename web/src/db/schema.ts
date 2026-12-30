@@ -19,6 +19,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import type { BisGuide, RaidLoot } from "../lib/wow/bis/guide";
+import type { BisLists } from "../lib/wow/bis/lists";
 import type { TooltipLine } from "../lib/wow/wowhead-tooltip";
 
 // Conventions : identifiants bigint générés, dates en timestamptz, argent en pièces de cuivre.
@@ -226,6 +227,8 @@ export const itemTooltips = pgTable(
 // Guides de Wowhead pour WoW Forever, lus à la demande (bouton « Voir le BiS ») puis gardés :
 // « Best in Slot » d'une spécialisation (clé « warrior/fury », data : BisGuide) ou butin d'un raid
 // (clé « raid/onyxias-lair », data : RaidLoot). modified_at : mise à jour du guide chez Wowhead.
+// La table garde aussi les listes BiS et pré-BiS de wowtbc.gg (clé « wowtbc/fury-warrior », data :
+// BisLists, sans titre ni date de mise à jour) : même lecture à la demande, mêmes délais.
 export const wowheadGuides = pgTable(
   "wowhead_guides",
   {
@@ -233,7 +236,7 @@ export const wowheadGuides = pgTable(
     url: text("url").notNull(),
     title: text("title"),
     modifiedAt: ts("modified_at"),
-    data: jsonb("data").$type<BisGuide | RaidLoot>().notNull(),
+    data: jsonb("data").$type<BisGuide | RaidLoot | BisLists>().notNull(),
     fetchedAt: ts("fetched_at").notNull(),
   },
   (t) => [check("wowhead_guides_key_check", sql`char_length(${t.key}) between 3 and 60`)],
@@ -1585,7 +1588,7 @@ export const characterNotes = pgTable(
   (t) => [check("character_notes_body_check", sql`char_length(${t.body}) between 1 and 2000`)],
 );
 
-// Spécialisation choisie pour le BiS niveau 60 d'un personnage (clé du guide Wowhead, « warrior/fury ») ;
+// Spécialisation choisie pour le BiS niveau 60 d'un personnage (clé de lib/wow/bis/specs.ts, « warrior/fury ») ;
 // pas de ligne tant que le BiS n'a jamais été demandé.
 export const characterBisSpecs = pgTable(
   "character_bis_specs",

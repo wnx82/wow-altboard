@@ -1924,6 +1924,53 @@ body {
   .gear-worn { margin-top: 0.6rem; padding-top: 0.5rem; border-top: 1px solid rgb(227 189 106 / 0.1); font-size: 0.75rem; overflow-wrap: anywhere; }
   /* BiS d'un personnage : liseré vert quand le meilleur objet de l'emplacement est porté. */
   .bis-table tbody > tr[data-done] > th:first-child { box-shadow: inset 3px 0 0 var(--ok); }
+  /* Provenance des listes BiS : une teinte par donjon ou raid (lib/wow/bis/sources.ts, placeTones). Les
+     trois premières sont celles des raids du palier 1. Le nom du lieu est toujours écrit à côté. */
+  [data-group="1"] { --place: #6fd08c; }
+  [data-group="2"] { --place: #b794f6; }
+  [data-group="3"] { --place: #ff9a5a; }
+  [data-group="4"] { --place: #5fb4ff; }
+  [data-group="5"] { --place: #f58ac0; }
+  [data-group="6"] { --place: #f2d45c; }
+  [data-group="7"] { --place: #4fd6d2; }
+  [data-group="8"] { --place: #f27d7d; }
+  .bis-origins { display: grid; align-items: start; gap: 0.75rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); }
+  .bis-origin { padding: 0.9rem 1rem; }
+  .bis-origin[data-group] {
+    border-color: color-mix(in srgb, var(--place) 45%, transparent);
+    background-image: linear-gradient(180deg, color-mix(in srgb, var(--place) 13%, transparent), transparent 5rem);
+  }
+  .bis-origin-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.75rem; }
+  .bis-origin-head h3 { font-size: 0.95rem; font-weight: 700; color: var(--place, var(--gold)); }
+  .bis-origin-head h3 span { display: block; font-size: 0.7rem; font-weight: 500; color: var(--faint); }
+  .bis-origin-head p { flex: none; font-size: 0.78rem; font-weight: 600; color: var(--muted); }
+  .bis-origin-list { display: grid; gap: 0.65rem; }
+  .bis-origin-list li { display: flex; align-items: flex-start; gap: 0.7rem; }
+  .bis-source { display: flex; align-items: center; gap: 0.7rem; min-width: 13rem; }
+  .bis-source[data-group] {
+    padding: 0.35rem 0.6rem 0.35rem 0.45rem;
+    border-left: 3px solid var(--place);
+    border-radius: 0.4rem;
+    background: color-mix(in srgb, var(--place) 10%, transparent);
+  }
+  .bis-place-text { color: var(--place, var(--muted)); }
+  .bis-portrait {
+    position: relative;
+    flex: none;
+    width: 3.5rem;
+    height: 3.5rem;
+    overflow: hidden;
+    border: 1px solid color-mix(in srgb, var(--place, var(--gold)) 55%, transparent);
+    border-radius: 0.5rem;
+    background: #191919;
+    box-shadow: 0 0 0 1px #000, 0 6px 14px -8px rgb(0 0 0 / 0.9);
+  }
+  .bis-portrait img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  /* Modèle en pied au milieu d'une grande image : resserré sur le buste. */
+  .bis-portrait[data-crop="model"] img { transform: scale(1.5); transform-origin: 50% 42%; }
+  /* Bande de quatre vues du modèle : la deuxième, de trois quarts. */
+  .bis-portrait[data-crop="strip"] img { object-position: 30% 50%; }
+  .bis-portrait:not([data-crop]) { width: 2.75rem; height: 2.75rem; }
   .gear-others { margin-top: 0.55rem; }
   .gear-others summary { cursor: pointer; font-size: 0.75rem; color: var(--muted); }
   .gear-others summary:hover { color: var(--gold); }

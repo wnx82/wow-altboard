@@ -72,13 +72,12 @@ export const isOwned = (status: BisStatus) => status.kind === "equipped" || stat
 
 const allowed = (content: BisOption["content"], filter: ContentFilter) => content === null || filter === "tous" || (filter === "onyxia" && content === "onyxia");
 
-/** BiS d'un personnage, table par table ; une ligne sans objet pour sa faction est ignorée. */
-export function planBis(input: BisInput): BisPlan {
+export type StatusInput = Pick<BisInput, "character" | "equipped" | "holdings" | "specs" | "now">;
+
+/** Où est chaque objet pour ce personnage ; courriers et ventes échus écartés. */
+export function statusReader(input: StatusInput): (itemId: number) => BisStatus {
   const { character, now } = input;
   const equipped = new Set(input.equipped);
-  const lootIds = new Set(input.loot?.itemIds ?? []);
-
-  // Exemplaires de chaque objet ; courriers et ventes échus écartés.
   const copies = new Map<number, Holding[]>();
   for (const holding of input.holdings) {
     if (holding.kind === "character" && holding.expiresAt !== null && new Date(holding.expiresAt).getTime() <= now.getTime()) continue;
@@ -89,7 +88,7 @@ export function planBis(input: BisInput): BisPlan {
     copies.set(id, list);
   }
 
-  const statusOf = (itemId: number): BisStatus => {
+  return (itemId) => {
     if (equipped.has(itemId)) return { kind: "equipped" };
     const found = copies.get(itemId) ?? [];
     const mine = found
@@ -104,6 +103,22 @@ export function planBis(input: BisInput): BisPlan {
     if (others.length > 0) return { kind: "bound", holding: others[0] };
     return { kind: "missing" };
   };
+}
+
+/** Ajoute un objet proposé aux compteurs du haut de la section. */
+export function countStatus(counts: BisCounts, status: BisStatus) {
+  counts.picks += 1;
+  if (status.kind === "equipped") counts.equipped += 1;
+  else if (status.kind === "held") counts.held += 1;
+  else if (status.kind === "transfer") counts.transfer += 1;
+  else counts.missing += 1;
+}
+
+/** BiS d'un personnage, table par table ; une ligne sans objet pour sa faction est ignorée. */
+export function planBis(input: BisInput): BisPlan {
+  const { character } = input;
+  const lootIds = new Set(input.loot?.itemIds ?? []);
+  const statusOf = statusReader(input);
 
   // Objet d'une ligne pour la faction du personnage : celui qu'il a déjà, sinon le premier.
   const entryOf = (option: BisOption): BisEntry | null => {
@@ -152,13 +167,7 @@ export function planBis(input: BisInput): BisPlan {
             return [{ itemId, option: null, status: statusOf(itemId), content: "onyxia", raid: ONYXIA_LABEL }];
           });
 
-    for (const pick of picks) {
-      counts.picks += 1;
-      if (pick.status.kind === "equipped") counts.equipped += 1;
-      else if (pick.status.kind === "held") counts.held += 1;
-      else if (pick.status.kind === "transfer") counts.transfer += 1;
-      else counts.missing += 1;
-    }
+    for (const pick of picks) countStatus(counts, pick.status);
     return { section, picks, owned, others, loot, hidden };
   });
   return { rows, counts };

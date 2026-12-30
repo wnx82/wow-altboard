@@ -123,19 +123,21 @@ serveur les lit à la première demande puis les garde en base (`item_tooltips`)
 | Contenu | le HTML de Wowhead est lu en lignes de texte et de couleurs connues (`lib/wow/wowhead-tooltip.ts`) : balises, liens, styles et scripts sont abandonnés ; 80 lignes et 600 caractères par morceau au plus. React l'affiche comme du texte, jamais comme du HTML |
 | Navigateur | n'appelle jamais Wowhead : la CSP reste à `connect-src 'self'`. Le lien « Fiche Wowhead » d'une bulle épinglée ouvre un nouvel onglet (`noopener noreferrer`) |
 
-## Guides BiS (Wowhead)
+## Guides et listes BiS (Wowhead, wowtbc.gg)
 
 La section BiS niveau 60 d'une fiche compare l'équipement au guide « Best in Slot » que Wowhead
 publie pour la spécialisation (WoW Forever), et au butin du repaire d'Onyxia. Le serveur lit la
-page du guide quand le bouton est pressé, puis la garde en base (`wowhead_guides`).
+page du guide quand le bouton est pressé, puis la garde en base (`wowhead_guides`). Il lit de même les
+listes BiS et pré-BiS de wowtbc.gg (site 0.53.0), avec les mêmes limites.
 
 | Mesure | Détail |
 |---|---|
-| Adresses | fixes, dans le code : `https://www.wowhead.com/forever/guide/classes/<classe>/<spé>/bis-gear` pour les 26 spécialisations de `lib/wow/bis/specs.ts`, et `https://www.wowhead.com/forever/guide/raids/onyxias-lair-overview`. La spécialisation envoyée par le formulaire doit être l'une de la liste et de la classe du personnage ; aucune autre partie de l'adresse ne vient d'une saisie. Redirections refusées (un guide absent renvoie vers une autre version du jeu) |
+| Adresses | fixes, dans le code : `https://www.wowhead.com/forever/guide/classes/<classe>/<spé>/bis-gear` pour les 26 spécialisations de `lib/wow/bis/specs.ts`, et `https://www.wowhead.com/forever/guide/raids/onyxias-lair-overview`. La spécialisation envoyée par le formulaire doit être l'une de la liste et de la classe du personnage ; aucune autre partie de l'adresse ne vient d'une saisie. Redirections refusées (un guide absent renvoie vers une autre version du jeu). Listes : `https://wowtbc.gg/page-data/warcraftforever/bis-list/<spé>/page-data.json`, une adresse fixe par spécialisation (30) |
 | Données envoyées | aucune : ni cookie, ni nom de personnage, ni compte. User-Agent générique `wow-altboard` |
 | Taille, durée, débit | page de 4 Mo au plus, 15 s au plus ; deux lectures simultanées au plus ; une même page lue une fois même demandée deux fois ; relue au-delà de 24 h quand le BiS est demandé, ou sur « Actualiser » au-delà de 2 min. L'action exige une session et compte 20 demandes par 10 minutes et par utilisateur |
-| Contenu | seuls sont gardés : les identifiants d'objets, les rangs et les sources des tables, réduits à du texte (balises abandonnées, 240 caractères au plus), et les noms, qualités et icônes que la page cite (`lib/wow/bis/guide.ts`). Rien n'est exécuté : le texte du guide est lu comme une chaîne JSON, les noms comme du JSON. React affiche tout comme du texte, jamais comme du HTML |
-| Navigateur | n'appelle jamais Wowhead : les liens « ↗ » vers le guide et les sources ouvrent un nouvel onglet (`noopener noreferrer`) |
+| Contenu | seuls sont gardés : les identifiants d'objets, les rangs et les sources des tables, réduits à du texte (balises abandonnées, 240 caractères au plus), et les noms, qualités et icônes que la page cite (`lib/wow/bis/guide.ts`). Rien n'est exécuté : le texte du guide est lu comme une chaîne JSON, les noms comme du JSON. React affiche tout comme du texte, jamais comme du HTML. Les listes sont du JSON vérifié champ par champ (`lib/wow/bis/lists.ts`) : seuls les objets et enchantements qu'elles citent sont gardés, noms et sources de 200 caractères au plus |
+| Portraits des boss | identifiants fixés dans le code (`lib/wow/bis/sources-data.ts`), jamais tirés d'une réponse lue en service. L'optimiseur d'images de Next.js les lit dans trois dossiers permis (`next.config.ts`) : `render.worldofwarcraft.com/eu/npcs/zoom/`, `wow.zamimg.com/uploads/screenshots/small/` et `wow.zamimg.com/modelviewer/classicplus/webthumbs/npc/` |
+| Navigateur | n'appelle jamais Wowhead ni wowtbc.gg : la CSP reste à `img-src 'self'`, et les liens « ↗ » vers les guides, les listes et les sources ouvrent un nouvel onglet (`noopener noreferrer`) |
 
 Les vues « BiS de mes objets » et « Résistance au feu » lisent les caractéristiques des objets
 possédés dans leurs bulles Wowhead (section précédente, mêmes adresses, mêmes limites et même table

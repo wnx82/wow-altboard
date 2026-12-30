@@ -11,7 +11,7 @@ import { describeError } from "@/lib/errors";
 import { RateLimiter } from "@/lib/rate-limit";
 import { readOwnedTooltips } from "./owned-load";
 import { findSpec } from "./specs";
-import { ensureGuides, saveCharacterSpec } from "./store";
+import { ensureGuides, ensureLists, saveCharacterSpec } from "./store";
 
 // Chaque action vérifie la session elle-même : une Server Action est un point d'entrée HTTP à part
 // entière, joignable sans passer par la page qui l'affiche.
@@ -19,7 +19,7 @@ import { ensureGuides, saveCharacterSpec } from "./store";
 export type BisFormState = { error?: string; saved?: string };
 
 const id = z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER);
-// Chaque demande lit au plus deux pages chez Wowhead ; une page gardée n'est pas relue avant sa pause.
+// Chaque demande lit au plus deux pages chez Wowhead et une chez wowtbc.gg ; une page gardée n'est pas relue avant sa pause.
 const BIS_LIMIT = { max: 20, windowMs: 10 * 60_000 };
 const bisLimiter = new RateLimiter();
 // Lecture des caractéristiques : au plus trois bulles à la fois, pendant le temps donné.
@@ -30,8 +30,9 @@ const FIRST_BUDGET_MS = 8_000;
 const STATS_BUDGET_MS = 20_000;
 
 /**
- * Bouton « Voir le BiS » ou « Actualiser » de la fiche : retient la spécialisation, puis lit chez
- * Wowhead le guide et le butin d'Onyxia s'ils manquent ou datent (« Actualiser » : tout de suite).
+ * Boutons de la section BiS et « Actualiser » : retient la spécialisation, puis lit les listes BiS et
+ * pré-BiS chez wowtbc.gg, le guide (s'il existe) et le butin d'Onyxia chez Wowhead, s'ils manquent ou
+ * datent (« Actualiser » : tout de suite). Un site en échec n'empêche pas de montrer l'autre.
  */
 export async function requestBisAction(_previous: BisFormState, formData: FormData): Promise<BisFormState> {
   const session = await requireSession();
@@ -48,15 +49,17 @@ export async function requestBisAction(_previous: BisFormState, formData: FormDa
   const now = new Date();
   try {
     await saveCharacterSpec(db, characterId.data, spec.key, now);
-    const result = await ensureGuides(db, spec.key, { now, force: formData.get("intent") === "refresh" });
+    const options = { now, force: formData.get("intent") === "refresh" };
+    const results = await Promise.all([ensureLists(db, spec, options), ...(spec.wowhead ? [ensureGuides(db, spec.key, options)] : [])]);
+    const errors = results.flatMap((result) => (result.ok ? [] : [result.error]));
     // Puis les caractéristiques des objets possédés, tant que le temps le permet ; un échec n'efface pas le guide lu.
-    if (result.ok) {
+    if (errors.length < results.length) {
       await readOwnedTooltips(db, await loadGearPlanner(db, now), { id: characterId.data, class: spec.classToken }, { now, budgetMs: FIRST_BUDGET_MS }).catch((error: unknown) => {
         console.error(JSON.stringify({ event: "bis.stats.failed", characterId: characterId.data, error: describeError(error) }));
       });
     }
     revalidatePath(`/characters/${characterId.data}`);
-    return result.ok ? { saved: "BiS à jour." } : { error: result.error };
+    return errors.length === 0 ? { saved: "BiS à jour." } : { error: errors.join(" ") };
   } catch (error) {
     console.error(JSON.stringify({ event: "bis.request.failed", characterId: characterId.data, spec: spec.key, error: describeError(error) }));
     return { error: "Le BiS n'a pas pu être lu : réessayez dans un instant." };

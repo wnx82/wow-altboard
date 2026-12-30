@@ -437,16 +437,21 @@ export function parseBisGuide(html: string, classToken: string): BisGuide | null
 }
 
 /**
- * Butin d'un guide de raid : les objets des onglets ou des tables de la section « Loot » ; les
+ * Butin d'un guide de raid : les objets des onglets ou des tables de la section « Loot » et de ses
+ * sous-titres (« Onyxia Loot Table ») ; les
  * objets cités dans les phrases (tête d'Onyxia, sac, composants) n'en font pas partie.
  */
 export function parseRaidLoot(html: string): RaidLoot | null {
   const markup = guideMarkup(html);
   if (markup === null) return null;
   const gatherer = readGatherer(html);
-  const block = headingBlocks(markup).find((candidate) => /^loot\b/i.test(candidate.toc));
-  if (!block) return null;
-  const parts = [...block.content.matchAll(/\[tabs[^\]]*\][\s\S]*?\[\/tabs\]|\[table[^\]]*\][\s\S]*?\[\/table\]|\[grid[^\]]*\][\s\S]*?\[\/grid\]/g)].map((part) => part[0]);
+  const blocks = headingBlocks(markup);
+  const start = blocks.findIndex((candidate) => /^loot\b/i.test(candidate.toc));
+  if (start === -1) return null;
+  const after = blocks.slice(start + 1);
+  const next = after.findIndex((candidate) => candidate.level <= blocks[start].level);
+  const content = [blocks[start], ...(next === -1 ? after : after.slice(0, next))].map((block) => block.content).join("\n");
+  const parts = [...content.matchAll(/\[tabs[^\]]*\][\s\S]*?\[\/tabs\]|\[table[^\]]*\][\s\S]*?\[\/table\]|\[grid[^\]]*\][\s\S]*?\[\/grid\]/g)].map((part) => part[0]);
   const ids: number[] = [];
   for (const part of parts) {
     for (const ref of part.matchAll(/\[item=(\d{1,10})[^\]]*\]/g)) {

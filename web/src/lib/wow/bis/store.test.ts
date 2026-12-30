@@ -15,8 +15,9 @@ import { loadCharacterBis } from "./load";
 import { planOwned } from "./owned";
 import { readOwnedTooltips } from "./owned-load";
 import { planBis } from "./plan";
-import { guideUrl, ONYXIA_LOOT_KEY } from "./specs";
-import { ensureGuides, FRESH_MS, loadCharacterSpec, loadGuides, REFRESH_PAUSE_MS, refreshGuide, saveCharacterSpec } from "./store";
+import { pickList, planList } from "./list-plan";
+import { findSpec, guideUrl, listDataUrl, listKey, ONYXIA_LOOT_KEY } from "./specs";
+import { ensureGuides, ensureLists, FRESH_MS, loadCharacterSpec, loadGuides, REFRESH_PAUSE_MS, refreshGuide, saveCharacterSpec } from "./store";
 import { weightsOf } from "./weights";
 
 // Élodie Brisefer : mage de niveau 25 (Alliance) qui porte le Mantelet rose (5274) ; Bjørn Ångström,
@@ -37,6 +38,25 @@ const FIRE = page(
   { 99001: { name_enus: "Hat of the Guide", quality: 4, icon: "inv_helmet_01", jsonequip: { slotbak: 1 } } },
 );
 const ONYXIA = page('[h2 toc="Loot"]Loot[/h2][tabs][tab name="T2"][table][tr][td][item=16914][/td][/tr][tr][td][item=16963][/td][/tr][/table][/tab][/tabs]');
+
+const FIRE_MAGE = findSpec("mage/fire")!;
+/** Listes de wowtbc.gg : au palier 1, un objet de Hyjal puis l'objet que garde le démoniste. */
+const LISTS = JSON.stringify({
+  result: {
+    pageContext: {
+      bisList: {
+        "pre-raid": { gear: { head: [{ id: 1191 }] }, enchants: {} },
+        t1: { gear: { head: [{ id: 99002 }, { id: 1191, delta: -2 }], shoulder: [{ id: 5274 }] }, enchants: {} },
+      },
+      gearData: [
+        { id: 99002, name: "Hat of the List", rarity: "epic", icon: "inv_helmet_02", source: "Kathris the Haunted", source_type: "Hyjal Summit" },
+        { id: 1191, name: "Bag Hat", source: "World drop" },
+        { id: 5274, name: "Rose Mantle", source: "Tailoring", source_type: "Crafted" },
+      ],
+      enchantsData: [],
+    },
+  },
+});
 
 /** Faux Wowhead : une page par adresse, et le compte des appels. */
 function fakeWowhead(pages: Record<string, string | number>) {
@@ -115,7 +135,58 @@ describe("guides de Wowhead en base", () => {
   });
 });
 
+describe("listes de wowtbc.gg en base", () => {
+  test("lues, gardées à côté des guides, relues comme eux ; un échec garde les anciennes", async () => {
+    const { db } = database;
+    const url = listDataUrl(FIRE_MAGE);
+    const { fetchImpl, calls } = fakeWowhead({ [url]: LISTS });
+    assert.deepEqual(await ensureLists(db, FIRE_MAGE, { now: NOW, fetch: fetchImpl }), { ok: true });
+    await ensureLists(db, FIRE_MAGE, { now: new Date(NOW.getTime() + 60_000), fetch: fetchImpl, force: true });
+    assert.deepEqual(calls.map((call) => [call.url, call.init?.redirect, (call.init?.headers as Record<string, string>)["user-agent"]]), [[url, "manual", "wow-altboard"]]);
+    const stored = (await loadGuides(db, [listKey(FIRE_MAGE)])).get("wowtbc/fire-mage");
+    assert.equal(stored?.url, "https://wowtbc.gg/warcraftforever/bis-list/fire-mage/");
+
+    const later = new Date(NOW.getTime() + FRESH_MS);
+    const down = fakeWowhead({ [url]: 503 });
+    assert.deepEqual(await ensureLists(db, FIRE_MAGE, { now: later, fetch: down.fetchImpl }), { ok: false, error: "wowtbc.gg a répondu 503. Les listes lues précédemment restent affichées." });
+    const changed = fakeWowhead({ [url]: "<html></html>" });
+    assert.deepEqual(await ensureLists(db, FIRE_MAGE, { now: later, fetch: changed.fetchImpl }), {
+      ok: false,
+      error: "Page de wowtbc.gg illisible : aucune liste reconnue. Les listes lues précédemment restent affichées.",
+    });
+    const absent = fakeWowhead({});
+    assert.deepEqual(await ensureLists(db, findSpec("druid/feral-tank")!, { now: NOW, fetch: absent.fetchImpl }), { ok: false, error: "wowtbc.gg n'a pas de liste pour cette spécialisation." });
+    assert.equal(await countRows(db, t.wowheadGuides), 1);
+  });
+});
+
 describe("BiS de la fiche d'un personnage", () => {
+  test("listes sans guide : la section s'ouvre, l'objet possédé est retrouvé", async () => {
+    const { db } = database;
+    const { id } = await createAgentToken(db, "PC de test");
+    await processSync(db, BASE, { tokenId: id, requestId: "test", now: new Date("2026-10-04T14:00:00Z") });
+    const [mage] = await db.select({ id: t.characters.id, class: t.characters.class, faction: t.characters.faction }).from(t.characters).where(eq(t.characters.name, "Élodie Brisefer"));
+    // Sans caractéristiques, un objet des sacs n'est pas reconnu comme équipement.
+    await db.insert(t.itemSpecs).values({ itemId: 1191, itemClass: 4, subclass: 1, inventoryType: 1, itemLevel: 20, requiredLevel: null, allowableClass: null, bonding: 2, levelSource: "era", build: "test" });
+    await saveCharacterSpec(db, mage.id, FIRE_MAGE.key, NOW);
+    assert.equal((await loadCharacterBis(db, mage, NOW)).state, "ask");
+    await ensureLists(db, FIRE_MAGE, { now: NOW, fetch: fakeWowhead({ [listDataUrl(FIRE_MAGE)]: LISTS }).fetchImpl });
+
+    const state = await loadCharacterBis(db, mage, NOW);
+    assert.equal(state.state, "ready");
+    if (state.state !== "ready" || !state.view.lists) return assert.fail("listes attendues");
+    const { view } = state;
+    assert.equal(view.guide, null);
+    assert.equal(view.items["5274"].name, "Mantelet rose", "nom français relevé par l'addon");
+    assert.deepEqual([view.items["99002"].name, view.items["99002"].quality, view.items["99002"].icon], ["Hat of the List", 4, "inv_helmet_02"]);
+    const plan = planList({ ...view, lists: state.view.lists.data, list: pickList(state.view.lists.data, null), specs: new Map(), now: NOW });
+    assert.deepEqual(plan.rows.map((row) => [row.label, row.pick?.itemId, row.pick?.status.kind, row.owned?.itemId ?? null]), [
+      ["Tête", 99002, "missing", 1191],
+      ["Épaules", 5274, "equipped", null],
+    ]);
+    assert.deepEqual(plan.groups.map((group) => group.place.label), ["Sommet d'Hyjal"]);
+  });
+
   test("bouton d'abord, puis le guide comparé à ce que les personnages portent et gardent", async () => {
     const { db } = database;
     const { id } = await createAgentToken(db, "PC de test");
@@ -196,7 +267,7 @@ describe("BiS de la fiche d'un personnage", () => {
     assert.equal(fire.best.picks.find((pick) => pick.place.id === "epaules")?.item?.itemKey, "5274");
     assert.deepEqual([fire.best.fireRes, fire.worn.fireRes], [10, 0]);
 
-    const plan = planBis({ ...view, guide: view.guide.data, specs: new Map(Object.entries(view.specs).map(([key, value]) => [Number(key), value])), content: "tous", now: NOW });
+    const plan = planBis({ ...view, guide: view.guide!.data, specs: new Map(Object.entries(view.specs).map(([key, value]) => [Number(key), value])), content: "tous", now: NOW });
     const [head, shoulders] = plan.rows;
     assert.deepEqual(head.picks.map((pick) => [pick.itemId, pick.status.kind]), [[99001, "missing"]]);
     assert.deepEqual(head.owned.map((entry) => [entry.itemId, entry.status.kind]), [[1191, "transfer"]]);

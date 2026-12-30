@@ -26,9 +26,16 @@ const nextConfig: NextConfig = {
   compress: false,
   reactStrictMode: true,
   images: {
-    // Seules les images des CDN officiels de Blizzard passent par l'optimiseur : icônes du jeu
-    // (lib/wow/icons.ts) et illustrations de WoW Forever (lib/wow/art.ts).
-    remotePatterns: [new URL("https://render.worldofwarcraft.com/eu/icons/56/**"), new URL("https://bnetcmsus-a.akamaihd.net/cms/**")],
+    // Images des CDN officiels de Blizzard : icônes du jeu (lib/wow/icons.ts), illustrations de WoW
+    // Forever (lib/wow/art.ts) et rendus de créatures. Les boss que Blizzard ne publie pas viennent des
+    // captures et miniatures de modèles de Wowhead (lib/wow/bis/sources.ts).
+    remotePatterns: [
+      new URL("https://render.worldofwarcraft.com/eu/icons/56/**"),
+      new URL("https://render.worldofwarcraft.com/eu/npcs/zoom/**"),
+      new URL("https://bnetcmsus-a.akamaihd.net/cms/**"),
+      new URL("https://wow.zamimg.com/uploads/screenshots/small/**"),
+      new URL("https://wow.zamimg.com/modelviewer/classicplus/webthumbs/npc/**"),
+    ],
     // Une icône ou une illustration publiée ne change jamais : cache d'un mois.
     minimumCacheTTL: 2_678_400,
     // Largeurs servies aux illustrations plein écran. Au-delà de 1920, une image assombrie en fond

@@ -52,9 +52,11 @@ export const SPEC_WEIGHTS: Readonly<Record<string, Weights>> = {
   "paladin/holy": healer(0.9, 0.05, 9, 1.3),
   "paladin/protection": tank({ spellPower: 0.6, holyDamage: 0.6, int: 0.3, str: 0.5, agi: 0.7, hit: 6, dps: 1 }),
   "paladin/retribution": melee({ str: 2.2, agi: 1, crit: 22, hit: 18, dps: 15, weaponSkill: 5, spellPower: 0.35, holyDamage: 0.35, int: 0.3 }),
+  "paladin/shockadin": caster("holyDamage", 9, 11, { int: 0.5, mp5: 0.8 }),
   "hunter/beast-mastery": hunter(2.3, 24),
   "hunter/marksmanship": hunter(2.4, 28),
   "hunter/survival": hunter(2.6, 26),
+  "hunter/survival-melee": melee({ agi: 2.2, str: 1, crit: 26, hit: 22, dps: 14, weaponSkill: 6, int: 0.2 }),
   "rogue/assassination": melee({ agi: 2.2, str: 1, crit: 30, hit: 22, dps: 12, weaponSkill: 7 }),
   "rogue/combat": melee({ agi: 2.2, str: 1, crit: 26, hit: 24, dps: 14, weaponSkill: 9 }),
   "rogue/subtlety": melee({ agi: 2.1, str: 1, crit: 24, hit: 22, dps: 12, weaponSkill: 6 }),
@@ -71,6 +73,9 @@ export const SPEC_WEIGHTS: Readonly<Record<string, Weights>> = {
   "warlock/demonology": caster("shadowDamage", 6, 12, { sta: 0.4, fireDamage: 0.3 }),
   "warlock/destruction": caster("shadowDamage", 10, 12, { sta: 0.3, fireDamage: 0.3 }),
   "druid/balance": caster("arcaneDamage", 9, 11, { arcaneDamage: 0.7, natureDamage: 0.4 }),
+  // En forme animale, les dégâts de l'arme ne comptent pas, et l'armure des objets est multipliée en ours.
+  "druid/feral-dps": melee({ str: 2.4, agi: 1.6, crit: 24, hit: 20, int: 0.1 }),
+  "druid/feral-tank": tank({ armor: 0.3, str: 0.7, agi: 1.3, hit: 6, crit: 4, ap: 0.3, parry: 0, blockChance: 0, blockValue: 0 }),
   "druid/restoration": healer(0.6, 0.6, 5, 1.5),
 };
 

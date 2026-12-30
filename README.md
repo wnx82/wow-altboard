@@ -7,8 +7,9 @@ Les prix de l'hôtel des ventes (addon **Auctionator**) et les recettes connues 
 opportunités ([ECONOMY-ENGINE](docs/ECONOMY-ENGINE.md)). L'addon **Baganator** ajoute le courrier,
 les ventes en cours et les banques de guilde : la page Inventaires montre tout ce que possèdent les
 personnages, rangé par catégorie (une recherche dit quel personnage garde chaque objet), et la page Équipement y cherche le meilleur équipement pour une
-classe à un niveau. La fiche d'un personnage le compare au BiS niveau 60 du guide Wowhead de sa
-spécialisation, avec ou sans le repaire d'Onyxia, et y cherche le meilleur de vos objets d'après leurs
+classe à un niveau. La fiche d'un personnage le compare aux listes BiS et pré-BiS de wowtbc.gg (photo
+du boss et couleur du donjon ou raid de chaque pièce) et au guide Wowhead de sa spécialisation, avec ou
+sans le repaire d'Onyxia, et y cherche le meilleur de vos objets d'après leurs
 caractéristiques (bonus d'ensemble compris) ou le plus de résistance au feu pour Onyxia. La bulle d'un objet donne ses caractéristiques
 comme Wowhead (WoW Forever).
 

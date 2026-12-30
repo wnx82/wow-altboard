@@ -6,16 +6,17 @@ import { loadItemNames } from "@/lib/economy/item-names";
 import { type GearSpec, isGear } from "../gear";
 import { loadItemSpecs } from "../item-specs";
 import type { BisGuide, GearSlotId, RaidLoot } from "./guide";
+import type { BisLists } from "./lists";
 import { loadOwned, type OwnedData } from "./owned-load";
 import { baseItemId } from "./plan";
-import { type BisSpec, findSpec, guideUrl, ONYXIA_LOOT_KEY, specsForClass } from "./specs";
-import { isBisGuide, isRaidLoot, loadCharacterSpec, loadGuides } from "./store";
+import { type BisSpec, findSpec, guideUrl, listKey, listPageUrl, ONYXIA_LOOT_KEY, specsForClass } from "./specs";
+import { isBisGuide, isBisLists, isRaidLoot, loadCharacterSpec, loadGuides } from "./store";
 
 // Données de la section BiS de la fiche d'un personnage. Le calcul (planBis) se fait dans le
-// navigateur, pour changer de contenu sans recharger : seuls les objets que le guide et le butin
-// d'Onyxia citent sont envoyés, avec leurs exemplaires chez tous les personnages.
+// navigateur, pour changer de contenu sans recharger : seuls les objets que les listes, le guide et le
+// butin d'Onyxia citent sont envoyés, avec leurs exemplaires chez tous les personnages.
 
-/** Nom (français quand le site le connaît, sinon celui de Wowhead), qualité, icône et caractéristiques d'un objet. */
+/** Nom (français quand le site le connaît, sinon celui de la source, en anglais), qualité, icône et caractéristiques d'un objet. */
 export type BisItem = { name: string | null; quality: number | null; icon: string | null; gear?: GearSpec };
 
 /** Meilleur objet en réserve pour un emplacement, d'après la page Équipement (niveau d'objet). */
@@ -36,7 +37,10 @@ export type WornItem = Pick<EquippedItem, "itemId" | "name" | "quality" | "itemL
 export type CharacterBisView = {
   character: { id: number; classToken: string; faction: string | null };
   spec: BisSpec;
-  guide: { title: string | null; url: string; modifiedAt: string | null; fetchedAt: string; data: BisGuide };
+  /** Listes BiS et pré-BiS de wowtbc.gg ; null tant qu'elles n'ont pas été lues. */
+  lists: { url: string; fetchedAt: string; data: BisLists } | null;
+  /** Guide de Wowhead ; null s'il n'existe pas pour cette spécialisation ou n'a pas été lu. */
+  guide: { title: string | null; url: string; modifiedAt: string | null; fetchedAt: string; data: BisGuide } | null;
   loot: RaidLoot | null;
   holdings: Holding[];
   /** Caractéristiques des objets cités, sous leur identifiant. */
@@ -52,9 +56,9 @@ export type CharacterBisView = {
 };
 
 export type CharacterBisState =
-  /** Classe sans guide chez Wowhead (ou inconnue). */
+  /** Classe sans liste ni guide (ou inconnue). */
   | { state: "unsupported" }
-  /** BiS jamais demandé, ou guide jamais lu : le bouton. */
+  /** BiS jamais demandé, ou rien de lu : les boutons. */
   | { state: "ask"; specs: BisSpec[]; chosen: string | null }
   | { state: "ready"; specs: BisSpec[]; view: CharacterBisView };
 
@@ -68,16 +72,18 @@ export async function loadCharacterBis(
   const chosen = await loadCharacterSpec(db, character.id);
   const spec = findSpec(chosen);
   if (!spec || spec.classToken !== character.class) return { state: "ask", specs, chosen: null };
-  const guides = await loadGuides(db, [spec.key, ONYXIA_LOOT_KEY]);
-  const stored = guides.get(spec.key);
-  if (!stored || !isBisGuide(stored.data)) return { state: "ask", specs, chosen: spec.key };
-  const guide = stored.data;
+  const guides = await loadGuides(db, [spec.key, listKey(spec), ONYXIA_LOOT_KEY]);
+  const guideRow = guides.get(spec.key);
+  const guide = guideRow && isBisGuide(guideRow.data) ? guideRow.data : null;
+  const listsRow = guides.get(listKey(spec));
+  const lists = listsRow && isBisLists(listsRow.data) ? listsRow.data : null;
+  if (!guide && !lists) return { state: "ask", specs, chosen: spec.key };
   const lootRow = guides.get(ONYXIA_LOOT_KEY);
   const loot = lootRow && isRaidLoot(lootRow.data) ? lootRow.data : null;
 
-  // Objets cités : ceux du guide, puis le butin d'Onyxia.
-  const cited = new Set<number>();
-  for (const section of guide.sections) for (const option of section.options) for (const variant of option.variants) cited.add(variant.itemId);
+  // Objets cités : ceux des listes et du guide, puis le butin d'Onyxia.
+  const cited = new Set<number>(Object.keys(lists?.items ?? {}).map(Number));
+  for (const section of guide?.sections ?? []) for (const option of section.options) for (const variant of option.variants) cited.add(variant.itemId);
   for (const itemId of loot?.itemIds ?? []) cited.add(itemId);
 
   const planner = await loadGearPlanner(db, now);
@@ -118,7 +124,7 @@ export async function loadCharacterBis(
     const gear = isGear(spec) ? spec : undefined;
     if (gear) specsById[key] = gear;
     const own = names.get(key);
-    const fallback = guide.items[key] ?? loot?.items[key];
+    const fallback = guide?.items[key] ?? lists?.items[key] ?? loot?.items[key];
     items[key] = { name: own?.name ?? fallback?.name ?? null, quality: own?.quality ?? fallback?.quality ?? null, icon: own?.icon ?? fallback?.icon ?? null, ...(gear ? { gear } : {}) };
   }
 
@@ -134,7 +140,11 @@ export async function loadCharacterBis(
     view: {
       character: { id: character.id, classToken: character.class, faction: character.faction },
       spec,
-      guide: { title: stored.title, url: guideUrl(spec.key), modifiedAt: stored.modifiedAt?.toISOString() ?? null, fetchedAt: stored.fetchedAt.toISOString(), data: guide },
+      lists: lists && listsRow ? { url: listPageUrl(spec), fetchedAt: listsRow.fetchedAt.toISOString(), data: lists } : null,
+      guide:
+        guide && guideRow
+          ? { title: guideRow.title, url: guideUrl(spec.key), modifiedAt: guideRow.modifiedAt?.toISOString() ?? null, fetchedAt: guideRow.fetchedAt.toISOString(), data: guide }
+          : null,
       loot,
       holdings,
       specs: specsById,

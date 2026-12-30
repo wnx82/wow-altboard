@@ -267,6 +267,11 @@ describe("butin d'un raid", () => {
     assert.deepEqual(loot?.items, { 17068: { name: "Deathbringer", quality: 4, icon: "inv_axe_09", inventoryType: 13 } });
   });
 
+  test("la table sous un sous-titre de la section Loot est lue, celle de la section suivante non", () => {
+    const loot = LOOT.replace(/\[tabs[\s\S]*\[\/tabs\]/, '[h3 toc="Onyxia Loot Table"]Onyxia Loot Table[/h3][table][tr][td][item=228166][/td][/tr][tr][td][item=17075][/td][/tr][/table]');
+    assert.deepEqual(parseRaidLoot(page(loot))?.itemIds, [228166, 17075]);
+  });
+
   test("pas de section Loot : rien", () => {
     assert.equal(parseRaidLoot(page('[h2 toc="Quick Facts"]Faits[/h2][table][tr][td][item=1][/td][/tr][/table]')), null);
   });

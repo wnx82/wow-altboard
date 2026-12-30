@@ -3,11 +3,14 @@ import type { Database } from "@/db/client";
 import * as t from "@/db/schema";
 import { type Fetch, readLimited } from "@/lib/economy/item-names";
 import { type BisGuide, parseBisGuide, parseRaidLoot, type RaidLoot } from "./guide";
-import { findSpec, guideUrl, isGuideKey, ONYXIA_LOOT_KEY } from "./specs";
+import { type BisLists, parseBisLists } from "./lists";
+import { type BisSpec, findSpec, guideUrl, isGuideKey, listDataUrl, listKey, listPageUrl, ONYXIA_LOOT_KEY } from "./specs";
 
 // Guides de Wowhead gardés en base. Ils ne sont lus chez Wowhead qu'à la demande (bouton de la fiche
 // d'un personnage), au plus une fois par FRESH_MS, sauf actualisation demandée ; une page de guide
-// fait 100 à 300 Kio. Wowhead injoignable : le guide gardé reste affiché.
+// fait 100 à 300 Kio. Wowhead injoignable : le guide gardé reste affiché. Les listes BiS et pré-BiS de
+// wowtbc.gg suivent les mêmes règles et vont dans la même table (clé « wowtbc/<spé> ») ; leur fichier
+// fait environ 650 Kio.
 
 /** Un guide gardé est relu au-delà de ce délai, quand le BiS est demandé. */
 export const FRESH_MS = 24 * 60 * 60 * 1000;
@@ -20,25 +23,29 @@ const MAX_CONCURRENT = 2;
 export type StoredGuide<T> = { key: string; url: string; title: string | null; modifiedAt: Date | null; fetchedAt: Date; data: T };
 export type GuideResult = { ok: true } | { ok: false; error: string };
 
-/** Page d'un guide ; une redirection veut dire que Wowhead n'a pas ce guide pour WoW Forever. */
-export async function fetchGuideHtml(fetchImpl: Fetch, url: string): Promise<{ ok: true; html: string } | { ok: false; error: string }> {
+type Site = { name: string; accept: string; missing: string };
+const WOWHEAD: Site = { name: "Wowhead", accept: "text/html", missing: "Wowhead n'a pas ce guide pour WoW Forever." };
+const WOWTBC: Site = { name: "wowtbc.gg", accept: "application/json", missing: "wowtbc.gg n'a pas de liste pour cette spécialisation." };
+
+/** Page d'un guide ou fichier d'une liste ; une redirection veut dire que le site ne l'a pas pour WoW Forever. */
+async function fetchPage(fetchImpl: Fetch, url: string, site: Site): Promise<{ ok: true; body: string } | { ok: false; error: string }> {
   let response: Response;
   try {
     response = await fetchImpl(url, {
-      headers: { accept: "text/html", "user-agent": "wow-altboard" },
+      headers: { accept: site.accept, "user-agent": "wow-altboard" },
       signal: AbortSignal.timeout(TIMEOUT_MS),
       // Un guide absent renvoie vers celui d'une autre version du jeu : il ne faut pas le suivre.
       redirect: "manual",
     });
   } catch (error) {
     const name = (error as { name?: string })?.name;
-    return { ok: false, error: name === "TimeoutError" || name === "AbortError" ? "Wowhead ne répond pas (délai dépassé)." : "Wowhead injoignable." };
+    return { ok: false, error: name === "TimeoutError" || name === "AbortError" ? `${site.name} ne répond pas (délai dépassé).` : `${site.name} injoignable.` };
   }
-  if (response.status === 404 || (response.status >= 300 && response.status < 400)) return { ok: false, error: "Wowhead n'a pas ce guide pour WoW Forever." };
-  if (!response.ok) return { ok: false, error: `Wowhead a répondu ${response.status}.` };
-  const html = await readLimited(response, MAX_BYTES).catch(() => null);
-  if (html === null) return { ok: false, error: "Page de Wowhead trop volumineuse ou interrompue." };
-  return { ok: true, html };
+  if (response.status === 404 || (response.status >= 300 && response.status < 400)) return { ok: false, error: site.missing };
+  if (!response.ok) return { ok: false, error: `${site.name} a répondu ${response.status}.` };
+  const body = await readLimited(response, MAX_BYTES).catch(() => null);
+  if (body === null) return { ok: false, error: `Page de ${site.name} trop volumineuse ou interrompue.` };
+  return { ok: true, body };
 }
 
 /** Guide lu dans la page : BiS d'une spécialisation, ou butin d'Onyxia ; null quand rien n'y est reconnu. */
@@ -66,18 +73,16 @@ async function limited<T>(task: () => Promise<T>): Promise<T> {
   }
 }
 
-/** Relit un guide chez Wowhead et le garde ; en cas d'échec, l'ancien reste. */
-export async function refreshGuide(db: Database, key: string, options: { now: Date; fetch?: Fetch }): Promise<GuideResult> {
-  if (!isGuideKey(key)) return { ok: false, error: "Guide inconnu." };
+type GuideRow = Omit<typeof t.wowheadGuides.$inferInsert, "key" | "fetchedAt">;
+
+/** Lit une page et la garde sous sa clé ; en cas d'échec, l'ancienne reste. */
+async function refresh(db: Database, key: string, options: { now: Date; fetch?: Fetch }, read: (fetchImpl: Fetch) => Promise<{ ok: true; row: GuideRow } | { ok: false; error: string }>): Promise<GuideResult> {
   const pending = inflight.get(key);
   if (pending) return pending;
   const work = limited(async (): Promise<GuideResult> => {
-    const url = guideUrl(key);
-    const fetched = await fetchGuideHtml(options.fetch ?? fetch, url);
-    if (!fetched.ok) return fetched;
-    const data = parseGuide(key, fetched.html);
-    if (data === null) return { ok: false, error: "Guide de Wowhead illisible : aucune table d'objets reconnue." };
-    const row = { url, title: data.title, modifiedAt: data.modifiedAt === null ? null : new Date(data.modifiedAt), data, fetchedAt: options.now };
+    const result = await read(options.fetch ?? fetch);
+    if (!result.ok) return result;
+    const row = { ...result.row, fetchedAt: options.now };
     await db.insert(t.wowheadGuides).values({ key, ...row }).onConflictDoUpdate({ target: t.wowheadGuides.key, set: row });
     return { ok: true };
   }).finally(() => inflight.delete(key));
@@ -85,8 +90,32 @@ export async function refreshGuide(db: Database, key: string, options: { now: Da
   return work;
 }
 
+/** Relit un guide chez Wowhead et le garde ; en cas d'échec, l'ancien reste. */
+export async function refreshGuide(db: Database, key: string, options: { now: Date; fetch?: Fetch }): Promise<GuideResult> {
+  if (!isGuideKey(key)) return { ok: false, error: "Guide inconnu." };
+  return refresh(db, key, options, async (fetchImpl) => {
+    const url = guideUrl(key);
+    const fetched = await fetchPage(fetchImpl, url, WOWHEAD);
+    if (!fetched.ok) return fetched;
+    const data = parseGuide(key, fetched.body);
+    if (data === null) return { ok: false, error: "Guide de Wowhead illisible : aucune table d'objets reconnue." };
+    return { ok: true, row: { url, title: data.title, modifiedAt: data.modifiedAt === null ? null : new Date(data.modifiedAt), data } };
+  });
+}
+
+/** Relit les listes BiS et pré-BiS d'une spécialisation chez wowtbc.gg et les garde ; en cas d'échec, les anciennes restent. */
+export async function refreshLists(db: Database, spec: BisSpec, options: { now: Date; fetch?: Fetch }): Promise<GuideResult> {
+  return refresh(db, listKey(spec), options, async (fetchImpl) => {
+    const fetched = await fetchPage(fetchImpl, listDataUrl(spec), WOWTBC);
+    if (!fetched.ok) return fetched;
+    const data = parseBisLists(fetched.body);
+    if (data === null) return { ok: false, error: "Page de wowtbc.gg illisible : aucune liste reconnue." };
+    return { ok: true, row: { url: listPageUrl(spec), title: null, modifiedAt: null, data } };
+  });
+}
+
 /** Guides gardés, sous leur clé. */
-export async function loadGuides(db: Database, keys: readonly string[]): Promise<Map<string, StoredGuide<BisGuide | RaidLoot>>> {
+export async function loadGuides(db: Database, keys: readonly string[]): Promise<Map<string, StoredGuide<BisGuide | RaidLoot | BisLists>>> {
   if (keys.length === 0) return new Map();
   const rows = await db.select().from(t.wowheadGuides).where(inArray(t.wowheadGuides.key, [...new Set(keys)]));
   return new Map(rows.map((row) => [row.key, row]));
@@ -95,6 +124,25 @@ export async function loadGuides(db: Database, keys: readonly string[]): Promise
 /** Un guide de BiS gardé est-il lisible ? Protège la page d'une ligne écrite par une version plus ancienne. */
 export const isBisGuide = (data: unknown): data is BisGuide => typeof data === "object" && data !== null && Array.isArray((data as BisGuide).sections);
 export const isRaidLoot = (data: unknown): data is RaidLoot => typeof data === "object" && data !== null && Array.isArray((data as RaidLoot).itemIds);
+export const isBisLists = (data: unknown): data is BisLists =>
+  typeof data === "object" && data !== null && Array.isArray((data as BisLists).lists) && (data as BisLists).lists.length > 0 && typeof (data as BisLists).items === "object";
+
+/** Une page gardée est-elle à relire ? Au-delà de FRESH_MS, ou de REFRESH_PAUSE_MS avec force. */
+function isStale(row: { fetchedAt: Date } | undefined, options: { now: Date; force?: boolean }): boolean {
+  if (!row) return true;
+  return options.now.getTime() - row.fetchedAt.getTime() >= (options.force ? REFRESH_PAUSE_MS : FRESH_MS);
+}
+
+/** Listes de wowtbc.gg d'une spécialisation, relues si elles manquent ou datent, comme les guides. */
+export async function ensureLists(db: Database, spec: BisSpec, options: { now: Date; fetch?: Fetch; force?: boolean }): Promise<GuideResult> {
+  const key = listKey(spec);
+  const stored = (await loadGuides(db, [key])).get(key);
+  if (!isStale(stored, options)) return { ok: true };
+  const result = await refreshLists(db, spec, options);
+  if (result.ok) return result;
+  console.error(JSON.stringify({ event: "bis.guide.failed", key, error: result.error }));
+  return stored ? { ok: false, error: `${result.error} Les listes lues précédemment restent affichées.` } : result;
+}
 
 /**
  * Guide d'une spécialisation et butin d'Onyxia, relus s'ils manquent ou s'ils ont plus de FRESH_MS ;
@@ -104,12 +152,7 @@ export const isRaidLoot = (data: unknown): data is RaidLoot => typeof data === "
 export async function ensureGuides(db: Database, specKey: string, options: { now: Date; fetch?: Fetch; force?: boolean }): Promise<GuideResult> {
   const keys = [specKey, ONYXIA_LOOT_KEY];
   const stored = await loadGuides(db, keys);
-  const age = (key: string) => {
-    const row = stored.get(key);
-    return row ? options.now.getTime() - row.fetchedAt.getTime() : Number.POSITIVE_INFINITY;
-  };
-  const stale = (key: string) => age(key) >= (options.force ? REFRESH_PAUSE_MS : FRESH_MS);
-  const [spec, loot] = await Promise.all(keys.map((key) => (stale(key) ? refreshGuide(db, key, options) : Promise.resolve<GuideResult>({ ok: true }))));
+  const [spec, loot] = await Promise.all(keys.map((key) => (isStale(stored.get(key), options) ? refreshGuide(db, key, options) : Promise.resolve<GuideResult>({ ok: true }))));
   if (!loot.ok) console.error(JSON.stringify({ event: "bis.guide.failed", key: ONYXIA_LOOT_KEY, error: loot.error }));
   if (!spec.ok) {
     console.error(JSON.stringify({ event: "bis.guide.failed", key: specKey, error: spec.error }));

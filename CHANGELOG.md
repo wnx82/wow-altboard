@@ -4,6 +4,38 @@ Deux versions, chacune en SemVer : le **site** (`web/package.json`) et l'**agent
 (`agent/Directory.Build.props`, étiquette `agent-vX.Y.Z` pour une release). Le pied de page du
 tableau de bord affiche les deux. Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## Site 0.53.0 — 2026-12-30
+
+BiS et pré-BiS de chaque personnage, avec la photo des boss et une couleur par donjon ou raid. Aucune
+migration.
+
+### Ajouté
+
+- Section **BiS niveau 60** d'une fiche, vue **BiS et pré-BiS** (celle qui s'ouvre d'abord) : les
+  listes de wowtbc.gg pour la spécialisation du personnage. Trois listes au choix : **Pré-BiS
+  accessible** (sans épique), **Pré-BiS** et **BiS T1** ; un palier de raid à venir s'ajoutera seul.
+- Pour chaque emplacement : l'objet conseillé, l'enchantement et son effet, où est l'objet (porté, dans
+  ses sacs, chez un autre personnage, à obtenir), les autres choix avec leur écart de valeur, et
+  **où l'obtenir** : photo et nom du boss, donjon ou raid, métier, quête, réputation ou marchand.
+- **D'où vient l'équipement**, au-dessus du tableau : une carte par donjon ou raid, avec ses boss et
+  les pièces qu'ils donnent. Une couleur réunit les pièces du même endroit, dans les cartes et dans le
+  tableau : fixe pour les raids, attribuée à partir de deux pièces pour un donjon.
+- Quatre spécialisations sans guide chez Wowhead : druide Farouche (félin et ours), chasseur Survie en
+  mêlée, paladin Sacré offensif. Elles ont leurs listes et les vues « BiS de mes objets » et
+  « Résistance au feu ».
+- `tools/make-bis-sources.mjs` : relève le nom français et le portrait des boss, et le nom français des
+  enchantements. À relancer quand un raid s'ajoute.
+
+### Modifié
+
+- « Voir le BiS et le pré-BiS » et « Actualiser » lisent aussi wowtbc.gg. Un site en échec n'empêche
+  plus de montrer l'autre.
+- Un objet réservé à l'autre faction (quête, réputation) n'est pas proposé dans ces listes.
+
+### Corrigé
+
+- Butin du repaire d'Onyxia : Wowhead a déplacé sa table sous un sous-titre, et le guide n'était plus lu.
+
 ## Site 0.52.0 — 2026-12-23
 
 Qui jouer maintenant, temps jusqu'au niveau 60, repos partout, accueil et menus à sa main. Migration
