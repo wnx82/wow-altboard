@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { startTransition, useActionState, useEffect, useMemo, useState } from "react";
+import { unstable_rethrow, useSearchParams } from "next/navigation";
+import { startTransition, useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { slotLabel } from "@/lib/dashboard/gear-planner";
 import type { BisFormState } from "@/lib/wow/bis/actions";
 import type { BisLink, GearSlotId } from "@/lib/wow/bis/guide";
@@ -39,63 +39,55 @@ const dateFormat = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "lo
 /** Lien vers la fiche Wowhead (WoW Forever, en français) d'un objet, d'un PNJ, d'une quête… */
 const wowheadUrl = (link: BisLink) => `https://www.wowhead.com/forever/fr/${link.type}=${link.id}`;
 
-/** Boutons de la première demande : une vue chacun. */
-const ASK_LABELS: Record<BisView, { idle: string; pending: string }> = {
-  listes: { idle: "Voir le BiS et le pré-BiS", pending: "Lecture des listes…" },
-  guide: { idle: "Guide Wowhead", pending: "Lecture du guide…" },
-  raid: { idle: "BiS de mes objets", pending: "Recherche dans vos objets…" },
-  feu: { idle: "Résistance au feu", pending: "Recherche dans vos objets…" },
-};
-
-/** Note la vue dans l'adresse sans créer d'étape dans l'historique ; la section la relit. */
-function writeView(view: BisView) {
-  const params = new URLSearchParams(window.location.search);
-  if (view === DEFAULT_VIEW) params.delete(VIEW_PARAM);
-  else params.set(VIEW_PARAM, view);
-  const search = params.toString() === "" ? "" : `?${params}`;
-  if (search !== window.location.search) window.history.replaceState(null, "", `${window.location.pathname}${search}${window.location.hash}`);
+/** État d'une demande au serveur. Demande qui n'aboutit pas (réseau coupé, site en cours de mise à jour) : une erreur à côté du bouton, pas la fiche entière. */
+function useRequest(action: RequestAction) {
+  return useActionState<BisFormState, FormData>(async (previous, data) => {
+    try {
+      return await action(previous, data);
+    } catch (thrown) {
+      // Session expirée : la redirection vers la connexion passe par une exception de Next.js.
+      unstable_rethrow(thrown);
+      return { error: "Le site n'a pas répondu : réessayez dans un instant." };
+    }
+  }, {});
 }
 
 /**
- * Choix de la spécialisation et boutons : la première fois, un bouton par vue (listes, guide, meilleurs
- * de vos objets, résistance au feu) ; ensuite « Changer » et « Actualiser ». Envoi sans remise à zéro
- * du formulaire : la liste garderait sa valeur d'origine.
+ * Envoie une demande une fois, à l'affichage : ce qui manque se lit sans clic. En cas d'échec, l'erreur
+ * reste affichée et le bouton du formulaire permet de réessayer.
  */
-export function BisRequestForm({
-  action,
-  characterId,
-  specs,
-  chosen,
-  ready,
-}: {
-  action: RequestAction;
-  characterId: number;
-  specs: BisSpec[];
-  chosen: string | null;
-  ready: boolean;
-}) {
-  const [state, formAction, pending] = useActionState(action, {});
-  const [asked, setAsked] = useState<BisView>(DEFAULT_VIEW);
+function useFirstRequest(formAction: (data: FormData) => void, enabled = true) {
+  const form = useRef<HTMLFormElement>(null);
+  const asked = useRef(false);
+  useEffect(() => {
+    if (!enabled || asked.current || !form.current) return;
+    asked.current = true;
+    const data = new FormData(form.current);
+    startTransition(() => formAction(data));
+  }, [enabled, formAction]);
+  return form;
+}
+
+/**
+ * Choix de la spécialisation, et « Actualiser ». Une spécialisation supposée le dit, avec ce qui l'a fait
+ * supposer ; la choisir la retient. Envoi sans remise à zéro du formulaire : la liste garderait sa
+ * valeur d'origine.
+ */
+function BisRequestForm({ action, characterId, specs, chosen, guess }: { action: RequestAction; characterId: number; specs: BisSpec[]; chosen: string; guess: CharacterBisView["guess"] }) {
+  const [state, formAction, pending] = useRequest(action);
   return (
     <form
       className="flex flex-wrap items-end gap-3"
       onSubmit={(event) => {
         event.preventDefault();
-        const submitter = (event.nativeEvent as SubmitEvent).submitter;
-        const data = new FormData(event.currentTarget, submitter);
-        // Première demande : la vue du bouton s'ouvre dès que la section s'affiche.
-        if (!ready) {
-          const view = readView(submitter instanceof HTMLButtonElement ? (submitter.dataset.view ?? null) : null);
-          setAsked(view);
-          writeView(view);
-        }
+        const data = new FormData(event.currentTarget, (event.nativeEvent as SubmitEvent).submitter);
         startTransition(() => formAction(data));
       }}
     >
       <input type="hidden" name="characterId" value={characterId} />
       <label className="flex flex-col gap-1.5 text-xs font-medium text-muted">
         Spécialisation
-        <select className="field w-60" name="spec" defaultValue={chosen ?? specs[0]?.key}>
+        <select className="field w-60" name="spec" defaultValue={chosen}>
           {specs.map((spec) => (
             <option key={spec.key} value={spec.key}>
               {spec.label} · {ROLE_LABELS[spec.role]}
@@ -103,36 +95,21 @@ export function BisRequestForm({
           ))}
         </select>
       </label>
-      {ready ? (
-        <button className="button" data-variant="primary" type="submit" name="intent" value="show" disabled={pending}>
-          {pending ? "Lecture…" : "Changer de spécialisation"}
-        </button>
-      ) : (
-        VIEWS.map((option) => (
-          <button
-            key={option.value}
-            className="button"
-            data-variant={option.value === DEFAULT_VIEW ? "primary" : undefined}
-            type="submit"
-            name="intent"
-            value="show"
-            data-view={option.value}
-            title={option.hint}
-            disabled={pending}
-          >
-            {pending && asked === option.value ? ASK_LABELS[option.value].pending : ASK_LABELS[option.value].idle}
-          </button>
-        ))
-      )}
-      {ready && (
-        <button className="button" type="submit" name="intent" value="refresh" disabled={pending} title="Relit tout de suite les listes de wowtbc.gg et le guide de Wowhead">
-          Actualiser
-        </button>
-      )}
+      <button className="button" data-variant="primary" type="submit" name="intent" value="show" disabled={pending}>
+        {pending ? "Lecture…" : guess ? "Retenir cette spécialisation" : "Changer de spécialisation"}
+      </button>
+      <button className="button" type="submit" name="intent" value="refresh" disabled={pending} title="Relit tout de suite les listes de wowtbc.gg et le guide de Wowhead">
+        Actualiser
+      </button>
       <span className="text-sm" role="status">
         {state.error && <span className="text-danger">{state.error}</span>}
         {state.saved && !pending && <span className="text-ok">{state.saved}</span>}
       </span>
+      {guess && (
+        <p className="w-full max-w-3xl text-xs text-muted">
+          Spécialisation supposée {guess.clue ?? "par défaut, faute d'indice dans ses statistiques"}. Si ce n&apos;est pas la bonne, choisissez-la dans la liste : elle sera retenue.
+        </p>
+      )}
     </form>
   );
 }
@@ -176,7 +153,7 @@ export function CharacterBis({
   return (
     <div className="space-y-4">
       <div className="panel space-y-4 p-4 sm:p-5">
-        <BisRequestForm action={action} characterId={view.character.id} specs={specs} chosen={view.spec.key} ready />
+        <BisRequestForm action={action} characterId={view.character.id} specs={specs} chosen={view.spec.key} guess={view.guess} />
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <span id="bis-view-label" className="text-xs font-medium text-muted">
             Afficher
@@ -235,16 +212,16 @@ export function CharacterBis({
         view.lists ? (
           <BisListsView lists={view.lists} context={context} now={now} />
         ) : (
-          <MissingSource action={action} view={view} button="Lire les listes">
-            Les listes BiS et pré-BiS de wowtbc.gg pour {view.spec.label} n&apos;ont pas encore été lues.
+          <MissingSource key={`listes:${view.spec.key}`} action={action} view={view} source="listes">
+            Première ouverture du BiS {view.spec.label} : le site lit les listes BiS et pré-BiS de wowtbc.gg, quelques secondes.
           </MissingSource>
         )
       ) : shown === "guide" ? (
         view.guide ? (
           <GuideBis guide={view.guide} content={content} context={context} now={now} />
         ) : view.spec.wowhead ? (
-          <MissingSource action={action} view={view} button="Lire le guide">
-            Le guide Wowhead pour {view.spec.label} n&apos;a pas encore été lu.
+          <MissingSource key={`guide:${view.spec.key}`} action={action} view={view} source="guide">
+            Première ouverture du guide {view.spec.label} : le site le lit chez Wowhead, quelques secondes.
           </MissingSource>
         ) : (
           <p className="panel p-5 text-sm text-muted">Wowhead ne publie pas de guide pour {view.spec.label} dans WoW Forever : la vue « BiS et pré-BiS » a ses listes.</p>
@@ -262,22 +239,23 @@ export function CharacterBis({
   );
 }
 
-/** Source jamais lue pour cette spécialisation : ce qui manque, et le bouton qui la lit. */
-function MissingSource({ action, view, button, children }: { action: RequestAction; view: CharacterBisView; button: string; children: React.ReactNode }) {
-  const [state, formAction, pending] = useActionState(action, {});
+/** Source jamais lue pour cette spécialisation : elle se lit dès que sa vue s'affiche ; le bouton réessaie. */
+function MissingSource({ action, view, source, children }: { action: RequestAction; view: CharacterBisView; source: "listes" | "guide"; children: React.ReactNode }) {
+  const [state, formAction, pending] = useRequest(action);
+  const form = useFirstRequest(formAction);
+  const done = !pending && (state.error !== undefined || state.saved !== undefined);
   return (
-    <form action={formAction} className="panel flex flex-wrap items-center gap-3 p-4 sm:p-5">
+    <form ref={form} action={formAction} className="panel flex flex-wrap items-center gap-3 p-4 sm:p-5">
       <input type="hidden" name="characterId" value={view.character.id} />
       <input type="hidden" name="spec" value={view.spec.key} />
-      <p className="max-w-2xl flex-1 text-sm text-muted">{children}</p>
-      <button className="button" data-variant="primary" type="submit" name="intent" value="show" disabled={pending}>
-        {pending ? "Lecture…" : button}
+      <input type="hidden" name="intent" value="read" />
+      <input type="hidden" name="source" value={source} />
+      <p className="max-w-2xl flex-1 text-sm text-muted" role="status">
+        {state.error && !pending ? <span className="text-danger">{state.error}</span> : children}
+      </p>
+      <button className="button" data-variant={done ? "primary" : undefined} type="submit" disabled={pending}>
+        {done ? "Réessayer" : "Lecture…"}
       </button>
-      {state.error && (
-        <span className="text-sm text-danger" role="status">
-          {state.error}
-        </span>
-      )}
     </form>
   );
 }
@@ -531,7 +509,7 @@ function OwnedBis({ mode, context, statsAction }: { mode: OwnedMode; context: Bi
         />
       </div>
 
-      {view.owned.unread > 0 && <ReadStatsForm action={statsAction} characterId={view.character.id} unread={view.owned.unread} />}
+      {view.owned.unread > 0 && <ReadStatsForm action={statsAction} characterId={view.character.id} unread={view.owned.unread} first={view.owned.items.length === 0} />}
 
       <ScrollRegion className="panel overflow-x-auto" label={fire ? "Résistance au feu par emplacement" : "Meilleur de vos objets par emplacement"}>
         <table className="data-table bis-table md:min-w-[900px]">
@@ -681,10 +659,12 @@ function OwnedLine({ item, slotId, weights, fire, context }: { item: OwnedItem; 
 }
 
 /** Bouton « Lire les caractéristiques » : les bulles Wowhead des objets possédés pas encore lues. */
-function ReadStatsForm({ action, characterId, unread }: { action: RequestAction; characterId: number; unread: number }) {
-  const [state, formAction, pending] = useActionState(action, {});
+/** Objets aux caractéristiques jamais lues : un clic en lit une partie ; la toute première lecture part seule. */
+function ReadStatsForm({ action, characterId, unread, first }: { action: RequestAction; characterId: number; unread: number; first: boolean }) {
+  const [state, formAction, pending] = useRequest(action);
+  const form = useFirstRequest(formAction, first);
   return (
-    <form action={formAction} className="panel flex flex-wrap items-center gap-3 p-4">
+    <form ref={form} action={formAction} className="panel flex flex-wrap items-center gap-3 p-4">
       <input type="hidden" name="characterId" value={characterId} />
       <p className="max-w-2xl flex-1 text-sm text-muted">
         {unread} objet{unread > 1 ? "s" : ""} possédé{unread > 1 ? "s" : ""} n&apos;{unread > 1 ? "ont" : "a"} pas encore {unread > 1 ? "leurs" : "ses"} caractéristiques : le site les lit chez

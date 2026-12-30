@@ -4,6 +4,20 @@ Deux versions, chacune en SemVer : le **site** (`web/package.json`) et l'**agent
 (`agent/Directory.Build.props`, étiquette `agent-vX.Y.Z` pour une release). Le pied de page du
 tableau de bord affiche les deux. Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## Site 0.55.0 — 2026-12-31
+
+Le BiS s'affiche à l'ouverture de la fiche, sans clic. Aucune migration.
+
+### Modifié
+
+- La section **BiS niveau 60** montre tout de suite les listes BiS et pré-BiS. Tant que la
+  spécialisation n'a pas été choisie, le site la suppose d'après les statistiques et l'arme du
+  personnage (soigneur, tank, lanceur de sorts, combattant), dit sur quoi il se fonde, ou annonce un
+  choix par défaut. **Retenir cette spécialisation** l'enregistre ; une supposition ne l'est jamais.
+- Listes ou guide jamais lus pour une spécialisation : ils se lisent dès que leur vue s'affiche, une
+  seule fois pour tous les personnages. En cas d'échec, l'erreur s'affiche avec un bouton
+  **Réessayer**. De même pour la première lecture des caractéristiques de vos objets.
+
 ## Site 0.54.0 — 2026-12-30
 
 Enchantements possibles pour chaque objet du BiS. Aucune migration.

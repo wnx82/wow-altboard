@@ -224,11 +224,11 @@ export const itemTooltips = pgTable(
   (t) => [check("item_tooltips_status_check", sql`${t.status} in ('ok', 'missing')`)],
 );
 
-// Guides de Wowhead pour WoW Forever, lus à la demande (bouton « Voir le BiS ») puis gardés :
+// Guides de Wowhead pour WoW Forever, lus à la première ouverture de leur vue puis gardés :
 // « Best in Slot » d'une spécialisation (clé « warrior/fury », data : BisGuide) ou butin d'un raid
 // (clé « raid/onyxias-lair », data : RaidLoot). modified_at : mise à jour du guide chez Wowhead.
 // La table garde aussi les listes BiS et pré-BiS de wowtbc.gg (clé « wowtbc/fury-warrior », data :
-// BisLists, sans titre ni date de mise à jour) : même lecture à la demande, mêmes délais.
+// BisLists, sans titre ni date de mise à jour) : même lecture, mêmes délais.
 export const wowheadGuides = pgTable(
   "wowhead_guides",
   {

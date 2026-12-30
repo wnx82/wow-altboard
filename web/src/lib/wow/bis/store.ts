@@ -6,9 +6,9 @@ import { type BisGuide, parseBisGuide, parseRaidLoot, type RaidLoot } from "./gu
 import { type BisLists, parseBisLists } from "./lists";
 import { type BisSpec, findSpec, guideUrl, isGuideKey, listDataUrl, listKey, listPageUrl, ONYXIA_LOOT_KEY } from "./specs";
 
-// Guides de Wowhead gardés en base. Ils ne sont lus chez Wowhead qu'à la demande (bouton de la fiche
-// d'un personnage), au plus une fois par FRESH_MS, sauf actualisation demandée ; une page de guide
-// fait 100 à 300 Kio. Wowhead injoignable : le guide gardé reste affiché. Les listes BiS et pré-BiS de
+// Guides de Wowhead gardés en base. Un guide est lu chez Wowhead la première fois que sa vue s'ouvre sur
+// la fiche d'un personnage ; ensuite seulement quand une spécialisation est choisie, au plus une fois par
+// FRESH_MS, sauf actualisation demandée ; une page de guide fait 100 à 300 Kio. Wowhead injoignable : le guide gardé reste affiché. Les listes BiS et pré-BiS de
 // wowtbc.gg suivent les mêmes règles et vont dans la même table (clé « wowtbc/<spé> ») ; leur fichier
 // fait environ 650 Kio.
 

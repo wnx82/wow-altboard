@@ -127,8 +127,11 @@ serveur les lit à la première demande puis les garde en base (`item_tooltips`)
 
 La section BiS niveau 60 d'une fiche compare l'équipement au guide « Best in Slot » que Wowhead
 publie pour la spécialisation (WoW Forever), et au butin du repaire d'Onyxia. Le serveur lit la
-page du guide quand le bouton est pressé, puis la garde en base (`wowhead_guides`). Il lit de même les
-listes BiS et pré-BiS de wowtbc.gg (site 0.53.0), avec les mêmes limites.
+page du guide puis la garde en base (`wowhead_guides`) ; il lit de même les listes BiS et pré-BiS de
+wowtbc.gg (site 0.53.0), avec les mêmes limites. Depuis le site 0.55.0, une page jamais lue l'est dès
+que sa vue s'affiche dans un navigateur connecté, par la même action que les boutons : au plus une
+première lecture par page (57 en tout : 30 listes, 26 guides et celui d'Onyxia). Une page déjà gardée n'est relue
+que sur demande.
 
 | Mesure | Détail |
 |---|---|
@@ -142,12 +145,13 @@ listes BiS et pré-BiS de wowtbc.gg (site 0.53.0), avec les mêmes limites.
 
 Les vues « BiS de mes objets » et « Résistance au feu » lisent les caractéristiques des objets
 possédés dans leurs bulles Wowhead (section précédente, mêmes adresses, mêmes limites et même table
-`item_tooltips`). Après le guide, « Voir le BiS » en lit pendant 8 s au plus ; le bouton « Lire les
-caractéristiques » pendant 20 s au plus, les plus hauts niveaux d'objet d'abord, trois à la fois.
+`item_tooltips`). Choisir une spécialisation en lit pendant 8 s au plus ; le bouton « Lire les
+caractéristiques » pendant 20 s au plus, les plus hauts niveaux d'objet d'abord, trois à la fois. Cette
+seconde lecture part seule à la première ouverture de ces vues, tant qu'aucune bulle n'est gardée.
 Seuls les objets que les personnages possèdent et que la classe peut porter sont demandés ; une
-bulle déjà gardée (ou que Wowhead n'a pas) n'est pas redemandée. Ce bouton exige une session et
-compte 20 demandes par 10 minutes et par utilisateur. La page ne lit que les bulles gardées : son
-affichage n'appelle jamais Wowhead.
+bulle déjà gardée (ou que Wowhead n'a pas) n'est pas redemandée. Cette action exige une session et
+compte 20 demandes par 10 minutes et par utilisateur. Le rendu de la page ne lit que ce que la base
+garde : il n'appelle ni Wowhead ni wowtbc.gg.
 
 ## Sondes vers les serveurs de jeu
 

@@ -1,10 +1,13 @@
+import { eq } from "drizzle-orm";
 import type { Database } from "@/db/client";
+import * as t from "@/db/schema";
 import { loadGearPlanner } from "@/lib/dashboard/gear-planner-data";
 import { DEFAULT_PLANNER_STATE, type EquippedItem, planGear } from "@/lib/dashboard/gear-planner";
 import type { Holding } from "@/lib/dashboard/inventory-view";
 import { loadItemNames } from "@/lib/economy/item-names";
 import { type GearSpec, isGear } from "../gear";
 import { loadItemSpecs } from "../item-specs";
+import { guessSpec } from "./guess";
 import type { BisGuide, GearSlotId, RaidLoot } from "./guide";
 import type { BisLists } from "./lists";
 import { loadOwned, type OwnedData } from "./owned-load";
@@ -37,6 +40,8 @@ export type WornItem = Pick<EquippedItem, "itemId" | "name" | "quality" | "itemL
 export type CharacterBisView = {
   character: { id: number; classToken: string; faction: string | null };
   spec: BisSpec;
+  /** Spécialisation supposée, faute de choix enregistré, et ce qui l'a fait supposer ; null quand elle a été choisie. */
+  guess: { clue: string | null } | null;
   /** Listes BiS et pré-BiS de wowtbc.gg ; null tant qu'elles n'ont pas été lues. */
   lists: { url: string; fetchedAt: string; data: BisLists } | null;
   /** Guide de Wowhead ; null s'il n'existe pas pour cette spécialisation ou n'a pas été lu. */
@@ -58,10 +63,26 @@ export type CharacterBisView = {
 export type CharacterBisState =
   /** Classe sans liste ni guide (ou inconnue). */
   | { state: "unsupported" }
-  /** BiS jamais demandé, ou rien de lu : les boutons. */
-  | { state: "ask"; specs: BisSpec[]; chosen: string | null }
   | { state: "ready"; specs: BisSpec[]; view: CharacterBisView };
 
+/** Emplacement de l'arme tenue en main droite, tel que l'addon le relève. */
+const MAIN_HAND = 16;
+
+/** Spécialisation supposée d'après les statistiques relevées et l'arme portée. */
+async function guessCharacterSpec(db: Database, character: { id: number; class: string | null }, equipment: readonly EquippedItem[] | undefined) {
+  const [stats] = await db
+    .select({ level: t.characters.level, spellPower: t.characterStats.spellPower, healing: t.characterStats.healing, attackPower: t.characterStats.attackPower, defense: t.characterStats.defense })
+    .from(t.characters)
+    .leftJoin(t.characterStats, eq(t.characterStats.characterId, t.characters.id))
+    .where(eq(t.characters.id, character.id));
+  const weapon = equipment?.find((item) => item.slot === MAIN_HAND)?.spec ?? null;
+  return guessSpec(character.class, { ...(stats ?? { level: null, spellPower: null, healing: null, attackPower: null, defense: null }), weapon });
+}
+
+/**
+ * Section BiS d'un personnage : sa spécialisation, choisie ou supposée, et ce que la base garde pour
+ * elle. Listes ou guide jamais lus : null, et la section les demande.
+ */
 export async function loadCharacterBis(
   db: Database,
   character: { id: number; class: string | null; faction: string | null },
@@ -69,15 +90,16 @@ export async function loadCharacterBis(
 ): Promise<CharacterBisState> {
   const specs = specsForClass(character.class);
   if (specs.length === 0 || character.class === null) return { state: "unsupported" };
-  const chosen = await loadCharacterSpec(db, character.id);
-  const spec = findSpec(chosen);
-  if (!spec || spec.classToken !== character.class) return { state: "ask", specs, chosen: null };
+  const [chosen, planner] = await Promise.all([loadCharacterSpec(db, character.id), loadGearPlanner(db, now)]);
+  const chosenSpec = findSpec(chosen);
+  const guess = chosenSpec?.classToken === character.class ? null : await guessCharacterSpec(db, character, planner.equipment[String(character.id)]);
+  const spec = guess?.spec ?? chosenSpec;
+  if (!spec) return { state: "unsupported" };
   const guides = await loadGuides(db, [spec.key, listKey(spec), ONYXIA_LOOT_KEY]);
   const guideRow = guides.get(spec.key);
   const guide = guideRow && isBisGuide(guideRow.data) ? guideRow.data : null;
   const listsRow = guides.get(listKey(spec));
   const lists = listsRow && isBisLists(listsRow.data) ? listsRow.data : null;
-  if (!guide && !lists) return { state: "ask", specs, chosen: spec.key };
   const lootRow = guides.get(ONYXIA_LOOT_KEY);
   const loot = lootRow && isRaidLoot(lootRow.data) ? lootRow.data : null;
 
@@ -86,7 +108,6 @@ export async function loadCharacterBis(
   for (const section of guide?.sections ?? []) for (const option of section.options) for (const variant of option.variants) cited.add(variant.itemId);
   for (const itemId of loot?.itemIds ?? []) cited.add(itemId);
 
-  const planner = await loadGearPlanner(db, now);
   const plan = planGear(planner, { ...DEFAULT_PLANNER_STATE, target: String(character.id) }, now);
   const owned = await loadOwned(db, planner, { id: character.id, class: character.class }, now);
   const reserve: CharacterBisView["reserve"] = {};
@@ -140,6 +161,7 @@ export async function loadCharacterBis(
     view: {
       character: { id: character.id, classToken: character.class, faction: character.faction },
       spec,
+      guess: guess && { clue: guess.clue },
       lists: lists && listsRow ? { url: listPageUrl(spec), fetchedAt: listsRow.fetchedAt.toISOString(), data: lists } : null,
       guide:
         guide && guideRow

@@ -169,7 +169,8 @@ describe("BiS de la fiche d'un personnage", () => {
     // Sans caractéristiques, un objet des sacs n'est pas reconnu comme équipement.
     await db.insert(t.itemSpecs).values({ itemId: 1191, itemClass: 4, subclass: 1, inventoryType: 1, itemLevel: 20, requiredLevel: null, allowableClass: null, bonding: 2, levelSource: "era", build: "test" });
     await saveCharacterSpec(db, mage.id, FIRE_MAGE.key, NOW);
-    assert.equal((await loadCharacterBis(db, mage, NOW)).state, "ask");
+    const unread = await loadCharacterBis(db, mage, NOW);
+    assert.ok(unread.state === "ready" && unread.view.lists === null && unread.view.guide === null, "rien de lu : la section s'ouvre et demande les listes");
     await ensureLists(db, FIRE_MAGE, { now: NOW, fetch: fakeWowhead({ [listDataUrl(FIRE_MAGE)]: LISTS }).fetchImpl });
 
     const state = await loadCharacterBis(db, mage, NOW);
@@ -187,7 +188,28 @@ describe("BiS de la fiche d'un personnage", () => {
     assert.deepEqual(plan.groups.map((group) => group.place.label), ["Sommet d'Hyjal"]);
   });
 
-  test("bouton d'abord, puis le guide comparé à ce que les personnages portent et gardent", async () => {
+  test("sans choix enregistré : spécialisation supposée, jamais retenue ; le choix l'emporte", async () => {
+    const { db } = database;
+    const { id } = await createAgentToken(db, "PC de test");
+    await processSync(db, BASE, { tokenId: id, requestId: "test", now: new Date("2026-10-04T14:00:00Z") });
+    const [mage] = await db.select({ id: t.characters.id }).from(t.characters).where(eq(t.characters.name, "Élodie Brisefer"));
+    // La mage devient une prêtresse de soins : ses statistiques le disent.
+    await db.update(t.characters).set({ class: "PRIEST", level: 60 }).where(eq(t.characters.id, mage.id));
+    const stats = { spellPower: 283, healing: 672, attackPower: 160 };
+    await db.insert(t.characterStats).values({ characterId: mage.id, ...stats }).onConflictDoUpdate({ target: t.characterStats.characterId, set: stats });
+    const priest = { id: mage.id, class: "PRIEST", faction: "Alliance" };
+    const read = async () => {
+      const state = await loadCharacterBis(db, priest, NOW);
+      return state.state === "ready" ? { spec: state.view.spec.key, clue: state.view.guess?.clue } : assert.fail("section attendue");
+    };
+    assert.deepEqual(await read(), { spec: "priest/holy", clue: "d'après ses statistiques : 672 en soins pour 283 en puissance des sorts" });
+    assert.equal(await countRows(db, t.characterBisSpecs), 0, "une supposition n'est pas enregistrée");
+    await saveCharacterSpec(db, mage.id, "priest/shadow", NOW);
+    assert.deepEqual(await read(), { spec: "priest/shadow", clue: undefined });
+    assert.deepEqual(await loadCharacterBis(db, { ...priest, class: null }, NOW), { state: "unsupported" });
+  });
+
+  test("spécialisation supposée d'abord, puis le guide comparé à ce que les personnages portent et gardent", async () => {
     const { db } = database;
     const { id } = await createAgentToken(db, "PC de test");
     await processSync(db, BASE, { tokenId: id, requestId: "test", now: new Date("2026-10-04T14:00:00Z") });
@@ -195,8 +217,10 @@ describe("BiS de la fiche d'un personnage", () => {
     const [warlock] = await db.select({ id: t.characters.id }).from(t.characters).where(eq(t.characters.name, "Bjørn Ångström"));
 
     const first = await loadCharacterBis(db, mage, NOW);
-    assert.equal(first.state, "ask");
-    assert.deepEqual(first.state === "ask" && first.specs.map((spec) => spec.key), ["mage/arcane", "mage/fire", "mage/frost"]);
+    assert.ok(first.state === "ready");
+    if (first.state !== "ready") return;
+    assert.deepEqual(first.specs.map((spec) => spec.key), ["mage/arcane", "mage/fire", "mage/frost"]);
+    assert.deepEqual([first.view.spec.key, first.view.guess, first.view.guide], ["mage/frost", { clue: null }, null]);
 
     // Caractéristiques de test : tissu lié quand équipé, et deux casques de palier 2 (mage, guerrier).
     const spec = (itemId: number, inventoryType: number, allowableClass: number | null = null, bonding = 2) => ({
@@ -274,9 +298,10 @@ describe("BiS de la fiche d'un personnage", () => {
     assert.deepEqual(head.loot.map((entry) => entry.itemId), [16914], "seul le casque du mage");
     assert.deepEqual(shoulders.picks.map((pick) => pick.status.kind), ["equipped"]);
 
-    // Spécialisation d'une autre classe : le bouton revient.
+    // Spécialisation d'une autre classe : le choix ne compte plus, la supposition revient.
     await saveCharacterSpec(db, mage.id, "warrior/fury", NOW);
-    assert.deepEqual(await loadCharacterBis(db, mage, NOW), { state: "ask", specs: first.state === "ask" ? first.specs : [], chosen: null });
+    const changed = await loadCharacterBis(db, mage, NOW);
+    assert.ok(changed.state === "ready" && changed.view.spec.key === "mage/frost" && changed.view.guess !== null);
     // Personnage supprimé : son choix part avec lui.
     await db.delete(t.characters).where(eq(t.characters.id, mage.id));
     assert.equal(await countRows(db, t.characterBisSpecs), 0);

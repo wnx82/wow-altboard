@@ -30,9 +30,13 @@ const FIRST_BUDGET_MS = 8_000;
 const STATS_BUDGET_MS = 20_000;
 
 /**
- * Boutons de la section BiS et « Actualiser » : retient la spécialisation, puis lit les listes BiS et
- * pré-BiS chez wowtbc.gg, le guide (s'il existe) et le butin d'Onyxia chez Wowhead, s'ils manquent ou
- * datent (« Actualiser » : tout de suite). Un site en échec n'empêche pas de montrer l'autre.
+ * Lectures de la section BiS, selon intent :
+ * - « show » (choix de la spécialisation) et « refresh » (« Actualiser ») retiennent la spécialisation, puis
+ *   lisent les listes BiS et pré-BiS chez wowtbc.gg, le guide (s'il existe) et le butin d'Onyxia chez
+ *   Wowhead, s'ils manquent ou datent (« refresh » : tout de suite). Un site en échec n'empêche pas de
+ *   montrer l'autre ;
+ * - « read » lit la seule source que la vue affichée n'a pas encore (source : listes ou guide), sans rien
+ *   retenir : la section l'envoie d'elle-même, parfois pour une spécialisation supposée.
  */
 export async function requestBisAction(_previous: BisFormState, formData: FormData): Promise<BisFormState> {
   const session = await requireSession();
@@ -48,12 +52,17 @@ export async function requestBisAction(_previous: BisFormState, formData: FormDa
 
   const now = new Date();
   try {
-    await saveCharacterSpec(db, characterId.data, spec.key, now);
-    const options = { now, force: formData.get("intent") === "refresh" };
-    const results = await Promise.all([ensureLists(db, spec, options), ...(spec.wowhead ? [ensureGuides(db, spec.key, options)] : [])]);
+    const intent = formData.get("intent");
+    const only = intent === "read" ? formData.get("source") : null;
+    if (intent !== "read") await saveCharacterSpec(db, characterId.data, spec.key, now);
+    const options = { now, force: intent === "refresh" };
+    const results = await Promise.all([
+      ...(only !== "guide" ? [ensureLists(db, spec, options)] : []),
+      ...(only !== "listes" && spec.wowhead ? [ensureGuides(db, spec.key, options)] : []),
+    ]);
     const errors = results.flatMap((result) => (result.ok ? [] : [result.error]));
     // Puis les caractéristiques des objets possédés, tant que le temps le permet ; un échec n'efface pas le guide lu.
-    if (errors.length < results.length) {
+    if (intent !== "read" && errors.length < results.length) {
       await readOwnedTooltips(db, await loadGearPlanner(db, now), { id: characterId.data, class: spec.classToken }, { now, budgetMs: FIRST_BUDGET_MS }).catch((error: unknown) => {
         console.error(JSON.stringify({ event: "bis.stats.failed", characterId: characterId.data, error: describeError(error) }));
       });

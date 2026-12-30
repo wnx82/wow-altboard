@@ -10,8 +10,8 @@ import type { OwnedItem } from "./owned";
 import { readItemStats } from "./stats";
 
 // Objets possédés que le personnage pourra porter au niveau 60, avec leurs caractéristiques lues
-// dans les bulles Wowhead gardées en base. Les bulles manquantes sont lues par les boutons de la
-// section (readOwnedTooltips), jamais à l'affichage de la page.
+// dans les bulles Wowhead gardées en base. Les bulles manquantes sont lues à part (readOwnedTooltips),
+// par une action de la section, jamais pendant le rendu de la page.
 
 export type OwnedData = {
   items: OwnedItem[];
