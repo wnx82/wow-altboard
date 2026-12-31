@@ -125,7 +125,7 @@ serveur les lit à la première demande puis les garde en base (`item_tooltips`)
 
 ## Guides et listes BiS (Wowhead, wowtbc.gg)
 
-La section BiS niveau 60 d'une fiche compare l'équipement au guide « Best in Slot » que Wowhead
+L'onglet BiS niveau 60 d'un personnage (`/characters/[id]/bis`) compare l'équipement au guide « Best in Slot » que Wowhead
 publie pour la spécialisation (WoW Forever), et au butin du repaire d'Onyxia. Le serveur lit la
 page du guide puis la garde en base (`wowhead_guides`) ; il lit de même les listes BiS et pré-BiS de
 wowtbc.gg (site 0.53.0), avec les mêmes limites. Depuis le site 0.55.0, une page jamais lue l'est dès

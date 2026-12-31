@@ -6,9 +6,10 @@ import { classKey } from "@/lib/wow/format";
 import { WornEnchant } from "./bis-enchants";
 import type { SlotEvents, Tip } from "./item-slots";
 
-// Morceaux communs aux vues de la section BiS : listes, guide et meilleurs de vos objets.
+// Morceaux communs aux vues de l'onglet BiS : listes, guide et meilleurs de vos objets.
 
-export type BisContext = { view: CharacterBisView; tip: Tip | null; events: SlotEvents };
+/** Bulle ouverte, ses gestionnaires, et de quoi la fermer. */
+export type BisContext = { view: CharacterBisView; tip: Tip | null; events: SlotEvents; close: () => void };
 
 const STATUS_PLACES: Readonly<Record<string, string>> = { bags: "Dans ses sacs", bank: "Dans sa banque", mail: "Dans son courrier", auctions: "En vente" };
 

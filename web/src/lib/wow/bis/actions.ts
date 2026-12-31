@@ -30,7 +30,7 @@ const FIRST_BUDGET_MS = 8_000;
 const STATS_BUDGET_MS = 20_000;
 
 /**
- * Lectures de la section BiS, selon intent :
+ * Lectures de l'onglet BiS, selon intent :
  * - « show » (choix de la spécialisation) et « refresh » (« Actualiser ») retiennent la spécialisation, puis
  *   lisent les listes BiS et pré-BiS chez wowtbc.gg, le guide (s'il existe) et le butin d'Onyxia chez
  *   Wowhead, s'ils manquent ou datent (« refresh » : tout de suite). Un site en échec n'empêche pas de
@@ -67,7 +67,7 @@ export async function requestBisAction(_previous: BisFormState, formData: FormDa
         console.error(JSON.stringify({ event: "bis.stats.failed", characterId: characterId.data, error: describeError(error) }));
       });
     }
-    revalidatePath(`/characters/${characterId.data}`);
+    revalidatePath(`/characters/${characterId.data}/bis`);
     return errors.length === 0 ? { saved: "BiS à jour." } : { error: errors.join(" ") };
   } catch (error) {
     console.error(JSON.stringify({ event: "bis.request.failed", characterId: characterId.data, spec: spec.key, error: describeError(error) }));
@@ -91,7 +91,7 @@ export async function readOwnedStatsAction(_previous: BisFormState, formData: Fo
   const now = new Date();
   try {
     const result = await readOwnedTooltips(db, await loadGearPlanner(db, now), { id: characterId.data, class: character.class }, { now, budgetMs: STATS_BUDGET_MS });
-    revalidatePath(`/characters/${characterId.data}`);
+    revalidatePath(`/characters/${characterId.data}/bis`);
     if (result.read === 0 && result.left > 0) return { error: "Wowhead ne répond pas : réessayez dans quelques minutes." };
     return { saved: result.left > 0 ? `${result.read} objets lus, ${result.left} restent : cliquez encore.` : "Caractéristiques à jour." };
   } catch (error) {

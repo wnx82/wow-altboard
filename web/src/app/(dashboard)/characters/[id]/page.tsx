@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { cache, Suspense } from "react";
+import { Suspense } from "react";
 import { CharacterEquipment, type EquipmentRow } from "@/components/character-equipment";
 import { CooldownBoard } from "@/components/cooldown-board";
 import { CharacterGoals } from "@/components/character-goals";
@@ -13,7 +13,7 @@ import { getDatabase } from "@/db/client";
 import { listChecklist, loadResetRule } from "@/lib/checklists/store";
 import { describeError } from "@/lib/errors";
 import { requireSession } from "@/lib/auth/session";
-import { getCharacterDetail, getCharacterNeighbors, listCharacters, type CharacterDetail } from "@/lib/dashboard/queries";
+import { listCharacters } from "@/lib/dashboard/queries";
 import { catalogId, loadItemNames } from "@/lib/economy/item-names";
 import { loadMarketValues } from "@/lib/economy/load";
 import { isGear } from "@/lib/wow/gear";
@@ -22,28 +22,18 @@ import { equippedItemKey, getEnchantText } from "@/lib/wow/item-tooltips";
 import { listCharacterGoals, listTemplates } from "@/lib/goals/store";
 import { loadNotebook, usedTags } from "@/lib/notebook/store";
 import { loadCooldownBoard } from "@/lib/professions/board";
-import { classKey, formatRelative, QUALITY_LABELS } from "@/lib/wow/format";
-import { BisSection } from "./bis";
+import { formatRelative, QUALITY_LABELS } from "@/lib/wow/format";
 import { loadPace } from "@/lib/dashboard/time-to-max";
-import { CharacterHero, OverviewTiles } from "./hero";
+import { OverviewTiles } from "./hero";
 import { HistorySection } from "./history";
 import { LevelTimesSection, RunsSection, SessionsSection } from "./ledger";
+import { loadCharacterPage } from "./load";
 import { CurrenciesSection, ProfessionsSection, ReputationsSection, StatsSection } from "./sections";
-
-// L'identifiant vient de l'URL : seul un entier positif est accepté. Mis en cache le temps de la
-// requête : les métadonnées et la page partagent une seule lecture.
-const loadCharacter = cache(
-  async (id: string): Promise<CharacterDetail | null> => (/^[1-9]\d{0,14}$/.test(id) ? getCharacterDetail(getDatabase(), Number(id)) : null),
-);
-
-async function load(params: Promise<{ id: string }>): Promise<CharacterDetail | null> {
-  return loadCharacter((await params).id);
-}
 
 export async function generateMetadata({ params }: PageProps<"/characters/[id]">): Promise<Metadata> {
   // Le titre porte le nom du personnage : même contrôle que la page.
   await requireSession();
-  const character = await load(params);
+  const character = await loadCharacterPage(params);
   return { title: character?.name ?? "Personnage introuvable" };
 }
 
@@ -55,7 +45,6 @@ const SECTIONS: SectionLink[] = [
   { id: "currencies", label: "Monnaies" },
   { id: "equipment", label: "Équipement" },
   { id: "stats", label: "Statistiques" },
-  { id: "bis", label: "BiS" },
   { id: "reputations", label: "Réputations" },
   { id: "inventory", label: "Inventaire" },
   { id: "level-times", label: "Temps par niveau" },
@@ -66,19 +55,18 @@ const SECTIONS: SectionLink[] = [
 
 export default async function CharacterPage({ params }: PageProps<"/characters/[id]">) {
   await requireSession();
-  const character = await load(params);
+  const character = await loadCharacterPage(params);
   if (!character) notFound();
   const db = getDatabase();
   const now = new Date();
   const heldKeys = [...character.bags, ...character.bank, ...character.mail, ...character.auctions].map((item) => item.itemKey);
   const equipmentKeys = character.equipment.flatMap((item) => (item.itemId === null ? [] : [String(item.itemId)]));
-  const [goals, templates, itemNames, values, specs, neighbors, notebook, knownTags, rule, cooldowns, pace] = await Promise.all([
+  const [goals, templates, itemNames, values, specs, notebook, knownTags, rule, cooldowns, pace] = await Promise.all([
     listCharacterGoals(db, character.id),
     listTemplates(db),
     loadItemNames(db, [...heldKeys, ...equipmentKeys]),
     loadMarketValues(db, heldKeys, now),
     loadItemSpecs(db, [...heldKeys, ...equipmentKeys]),
-    getCharacterNeighbors(db, character.id),
     loadNotebook(db, character.id),
     usedTags(db),
     loadResetRule(db),
@@ -154,9 +142,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
   );
 
   return (
-    <div data-class={classKey(character.class)}>
-      <CharacterHero character={character} neighbors={neighbors} now={now} />
-
+    <>
       <OverviewTiles character={character} now={now} pace={pace} />
 
       <SectionNav label="Sections de la fiche" items={SECTIONS} />
@@ -213,8 +199,6 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
         <StatsSection character={character} now={now} />
       </div>
 
-      <BisSection character={character} now={now} />
-
       <ReputationsSection character={character} />
 
       <section aria-labelledby="inventory" className="mt-8">
@@ -244,7 +228,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
       <RunsSection character={character} />
 
       <HistorySection character={character} />
-    </div>
+    </>
   );
 }
 

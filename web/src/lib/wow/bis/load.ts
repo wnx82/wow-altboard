@@ -15,7 +15,7 @@ import { baseItemId } from "./plan";
 import { type BisSpec, findSpec, guideUrl, listKey, listPageUrl, ONYXIA_LOOT_KEY, specsForClass } from "./specs";
 import { isBisGuide, isBisLists, isRaidLoot, loadCharacterSpec, loadGuides } from "./store";
 
-// Données de la section BiS de la fiche d'un personnage. Le calcul (planBis) se fait dans le
+// Données de l'onglet BiS d'un personnage. Le calcul (planBis) se fait dans le
 // navigateur, pour changer de contenu sans recharger : seuls les objets que les listes, le guide et le
 // butin d'Onyxia citent sont envoyés, avec leurs exemplaires chez tous les personnages.
 
@@ -80,7 +80,7 @@ async function guessCharacterSpec(db: Database, character: { id: number; class: 
 }
 
 /**
- * Section BiS d'un personnage : sa spécialisation, choisie ou supposée, et ce que la base garde pour
+ * Onglet BiS d'un personnage : sa spécialisation, choisie ou supposée, et ce que la base garde pour
  * elle. Listes ou guide jamais lus : null, et la section les demande.
  */
 export async function loadCharacterBis(

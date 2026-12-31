@@ -6,18 +6,18 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { listLabel } from "@/lib/wow/bis/lists";
 import { type ListEntry, type ListPlan, type ListRow, pickList, planList } from "@/lib/wow/bis/list-plan";
 import type { CharacterBisView } from "@/lib/wow/bis/load";
+import { sheetState, STATE_LABELS } from "@/lib/wow/bis/sheet";
 import type { ItemSource } from "@/lib/wow/bis/sources";
 import { formatRelative } from "@/lib/wow/format";
 import { itemIconUrl } from "@/lib/wow/icons";
 import { Enchantments } from "./bis-enchants";
 import { type BisContext, StatusBadge, Worn } from "./bis-parts";
+import { BisSheet, DetailBlock, DetailItem, type SheetCell } from "./bis-sheet";
 import { ItemThumb, TOOLTIP_ID } from "./item-slots";
-import { ScrollRegion } from "./scroll-region";
-import { StatTile } from "./ui";
+import { Meter } from "./ui";
 
 const LIST_PARAM = "liste";
 const percent = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1, signDisplay: "exceptZero" });
-const pieces = (count: number) => `${count} pièce${count > 1 ? "s" : ""}`;
 
 /**
  * Listes BiS et pré-BiS de wowtbc.gg pour la spécialisation du personnage : d'où vient chaque pièce,
@@ -53,57 +53,48 @@ export function BisListsView({ lists, context, now }: { lists: NonNullable<Chara
     [lists, list, view, now],
   );
   const { label, hint } = listLabel(list.id);
+  const rows = new Map(plan.rows.map((row) => [row.slot.id, row]));
+  const cells = plan.rows.map(({ slot, label: slotName, pick }): SheetCell => ({
+    id: slot.id,
+    slot: slot.slot,
+    label: slotName,
+    state: sheetState(pick?.status ?? null),
+    item: pick && itemOf(pick, context),
+    note: pick ? <SourceLine source={pick.source} tone={tone(pick, plan)} /> : "L'arme conseillée se tient à deux mains",
+  }));
 
   return (
     <>
-      <div className="panel flex flex-wrap items-center gap-x-4 gap-y-2 p-4">
-        <div className="segmented" role="radiogroup" aria-label="Liste">
-          {lists.data.lists.map((option) => (
-            <label key={option.id} className="segmented-option" title={listLabel(option.id).hint}>
-              <input type="radio" className="sr-only" name="bis-list" value={option.id} checked={option.id === list.id} onChange={() => setChosen(option.id)} />
-              <span>{listLabel(option.id).label}</span>
-            </label>
-          ))}
-        </div>
-        <p className="text-xs text-muted">
-          Listes{" "}
-          <a href={lists.url} target="_blank" rel="noopener noreferrer" className="text-gold hover:underline">
-            wowtbc.gg ↗
-          </a>{" "}
-          · lues {formatRelative(lists.fetchedAt, now)}
-        </p>
-        <p className="w-full text-xs text-faint">{hint}.</p>
-      </div>
-
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile label="Pièces portées" value={`${plan.counts.equipped} / ${plan.counts.picks}`} tone={plan.counts.equipped === plan.counts.picks ? "ok" : undefined} />
-        <StatTile label="Dans ses sacs ou sa banque" value={plan.counts.held} hint="à équiper" />
-        <StatTile label="Chez un autre personnage" value={plan.counts.transfer} hint="à envoyer par courrier" />
-        <StatTile label="À obtenir" value={plan.counts.missing} tone={plan.counts.missing > 0 ? "warn" : "ok"} />
-      </div>
+      <BisSheet
+        title={`${label} · ${view.spec.label}`}
+        subtitle={
+          <>
+            {hint}. Listes{" "}
+            <a href={lists.url} target="_blank" rel="noopener noreferrer" className="text-gold hover:underline">
+              wowtbc.gg ↗
+            </a>{" "}
+            lues {formatRelative(lists.fetchedAt, now)}.
+          </>
+        }
+        controls={
+          <div className="segmented" role="radiogroup" aria-label="Liste">
+            {lists.data.lists.map((option) => (
+              <label key={option.id} className="segmented-option" title={listLabel(option.id).hint}>
+                <input type="radio" className="sr-only" name="bis-list" value={option.id} checked={option.id === list.id} onChange={() => setChosen(option.id)} />
+                <span>{listLabel(option.id).label}</span>
+              </label>
+            ))}
+          </div>
+        }
+        cells={cells}
+        context={context}
+        detail={(id, scope) => {
+          const row = rows.get(id);
+          return row && <Detail key={id} row={row} scope={scope} plan={plan} context={context} names={lists.data.enchants} />;
+        }}
+      />
 
       <Origins plan={plan} context={context} />
-
-      <ScrollRegion className="panel overflow-x-auto" label={`${label} par emplacement`}>
-        <table className="data-table bis-table md:min-w-[940px]">
-          <caption className="sr-only">
-            {label}, {view.spec.label}
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">Emplacement</th>
-              <th scope="col">{label}</th>
-              <th scope="col">Où l&apos;obtenir</th>
-              <th scope="col">Porté</th>
-            </tr>
-          </thead>
-          <tbody>
-            {plan.rows.map((row) => (
-              <Row key={row.slot.id} row={row} plan={plan} context={context} names={lists.data.enchants} />
-            ))}
-          </tbody>
-        </table>
-      </ScrollRegion>
 
       <p className="text-xs leading-relaxed text-faint">
         Classement de wowtbc.gg pour {view.spec.label}, au niveau 60. Les pourcentages sont l&apos;écart de valeur que ce site estime entre un autre choix et le
@@ -114,22 +105,44 @@ export function BisListsView({ lists, context, now }: { lists: NonNullable<Chara
   );
 }
 
-/** « D'où vient l'équipement » : une carte par donjon, raid ou zone, avec les boss ; le reste à part. */
+/** Provenance en une ligne, le lieu dans sa couleur. */
+function SourceLine({ source, tone }: { source: ItemSource; tone: number | undefined }) {
+  return (
+    <>
+      {source.title}
+      {source.detail && (
+        <>
+          {" · "}
+          <span className="bis-place-text" data-group={tone}>
+            {source.detail}
+          </span>
+        </>
+      )}
+    </>
+  );
+}
+
+/** « Où aller » : une carte par donjon, raid ou zone, avec les boss et ce qui y manque ; le reste à part. */
 function Origins({ plan, context }: { plan: ListPlan; context: BisContext }) {
   return (
-    <section aria-label="D'où vient l'équipement" className="bis-origins">
-      {plan.groups.map((group) => (
-        <article key={group.place.key} className="panel bis-origin" data-group={group.tone ?? undefined}>
-          <OriginHead title={group.place.label} subtitle={group.place.english === group.place.label ? null : group.place.english} entries={group.entries} />
-          <OriginList entries={group.entries} context={context} />
-        </article>
-      ))}
-      {plan.elsewhere.length > 0 && (
-        <article className="panel bis-origin">
-          <OriginHead title="Hors donjon et raid" subtitle="artisanat, quêtes, réputations, marchands" entries={plan.elsewhere} />
-          <OriginList entries={plan.elsewhere} context={context} withDetail />
-        </article>
-      )}
+    <section aria-labelledby="bis-origins">
+      <h2 id="bis-origins" className="display mb-3 mt-2 text-lg font-bold text-gold">
+        Où aller
+      </h2>
+      <div className="bis-origins">
+        {plan.groups.map((group) => (
+          <article key={group.place.key} className="panel bis-origin" data-group={group.tone ?? undefined}>
+            <OriginHead title={group.place.label} subtitle={group.place.english === group.place.label ? null : group.place.english} entries={group.entries} />
+            <OriginList entries={group.entries} context={context} />
+          </article>
+        ))}
+        {plan.elsewhere.length > 0 && (
+          <article className="panel bis-origin" data-wide="">
+            <OriginHead title="Hors donjon et raid" subtitle="artisanat, quêtes, réputations, marchands" entries={plan.elsewhere} />
+            <OriginList entries={plan.elsewhere} context={context} withDetail />
+          </article>
+        )}
+      </div>
     </section>
   );
 }
@@ -143,9 +156,9 @@ function OriginHead({ title, subtitle, entries }: { title: string; subtitle: str
         {subtitle && <span>{subtitle}</span>}
       </h3>
       <p>
-        {pieces(entries.length)}
-        {done > 0 && <span className="text-ok"> · {done} portée{done > 1 ? "s" : ""}</span>}
+        <strong>{done}</strong> / {entries.length} portée{entries.length > 1 ? "s" : ""}
       </p>
+      <Meter value={done} max={entries.length} label={`Pièces portées, ${title}`} tone="income" />
     </header>
   );
 }
@@ -170,15 +183,24 @@ function OriginList({ entries, context, withDetail }: { entries: ListPlan["elsew
               {source.title}
               {withDetail && source.detail && <span className="font-normal text-xs text-muted"> · {source.detail}</span>}
             </p>
-            {lines.map(({ label, entry }) => (
-              <p key={label} className="text-xs text-muted">
-                {label} :{" "}
-                <span className="quality-text" data-quality={quality(entry, context) ?? undefined}>
-                  {itemLabel(entry, context)}
-                </span>
-                {entry.status.kind === "equipped" && <span className="text-ok"> ✓</span>}
-              </p>
-            ))}
+            <ul className="mt-1 space-y-1">
+              {lines.map(({ label, entry }) => {
+                const item = itemOf(entry, context);
+                const state = sheetState(entry.status);
+                return (
+                  <li key={label} className="bis-origin-item" data-state={state}>
+                    <ItemThumb icon={item.icon} quality={item.quality} />
+                    <span className="min-w-0">
+                      <ItemName item={item} slotId={`origine:${label}`} context={context} className="text-xs font-medium" />
+                      <span className="block text-[0.7rem] text-faint">
+                        {label}
+                        {state !== "missing" && <span className="bis-state"> · {STATE_LABELS[state]}</span>}
+                      </span>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
           </div>
         </li>
       ))}
@@ -186,50 +208,85 @@ function OriginList({ entries, context, withDetail }: { entries: ListPlan["elsew
   );
 }
 
-const itemLabel = (entry: ListEntry, context: BisContext) => context.view.items[String(entry.itemId)]?.name ?? entry.item?.name ?? `Objet n° ${entry.itemId}`;
-const quality = (entry: ListEntry, context: BisContext) => context.view.items[String(entry.itemId)]?.quality ?? entry.item?.quality ?? null;
+/** Nom français, qualité et icône d'un objet cité, tels que le site les connaît. */
+function itemOf(entry: ListEntry, { view }: BisContext): NonNullable<SheetCell["item"]> {
+  const itemKey = String(entry.itemId);
+  const known = view.items[itemKey];
+  return {
+    itemKey,
+    name: known?.name ?? entry.item?.name ?? `Objet n° ${entry.itemId}`,
+    quality: known?.quality ?? entry.item?.quality ?? null,
+    icon: known?.icon ?? entry.item?.icon ?? null,
+  };
+}
 
-function Row({ row, plan, context, names }: { row: ListRow; plan: ListPlan; context: BisContext; names: NonNullable<CharacterBisView["lists"]>["data"]["enchants"] }) {
+/** Nom d'un objet, qui ouvre sa bulle. */
+function ItemName({ item, slotId, context, className }: { item: NonNullable<SheetCell["item"]>; slotId: string; context: BisContext; className: string }) {
+  return (
+    <button
+      type="button"
+      className={`quality-text text-left hover:underline ${className}`}
+      data-quality={item.quality ?? undefined}
+      aria-describedby={context.tip?.slotId === slotId ? TOOLTIP_ID : undefined}
+      {...context.events(slotId, item.itemKey)}
+    >
+      {item.name}
+    </button>
+  );
+}
+
+function Delta({ value }: { value: number | null }) {
+  if (value === null) return null;
+  return (
+    <span className="badge" data-tone={value > 0 ? "ok" : "muted"} title="Écart de valeur avec le premier choix, estimé par wowtbc.gg">
+      {value === 0 ? "équivalent" : `${percent.format(value)} %`}
+    </span>
+  );
+}
+
+/** Détail d'un emplacement : l'objet et sa provenance, ce qui est porté, ce qui l'attend, l'enchantement et les autres choix. */
+function Detail({ row, scope, plan, context, names }: { row: ListRow; scope: string; plan: ListPlan; context: BisContext; names: NonNullable<CharacterBisView["lists"]>["data"]["enchants"] }) {
   const { slot, pick, owned, others } = row;
   const gears = [...(pick ? [pick] : []), ...(owned ? [owned] : []), ...others].map((entry) => context.view.items[String(entry.itemId)]?.gear);
+  const slotId = `liste:${scope}:${slot.id}`;
   return (
-    <tr data-done={pick?.status.kind === "equipped" || undefined}>
-      <th scope="row" className="align-top font-semibold md:w-32">
-        {row.label}
-      </th>
-      <td className="align-top">
-        <div className="space-y-2">
-          {pick ? (
-            <Choice entry={pick} slotId={`list:${slot.id}`} context={context} strong />
-          ) : (
-            <p className="text-xs text-muted">Rien : l&apos;arme conseillée se tient à deux mains.</p>
-          )}
-          <Enchantments slot={slot.slot} gears={gears} recommended={slot.enchant} fallback={names[String(slot.enchant)]?.name} context={context} />
-          {owned && (
-            <div className="rounded-md border border-[rgb(227_189_106/0.15)] px-2 py-1.5">
-              <p className="eyebrow mb-1">En attendant, déjà possédé</p>
-              <Choice entry={owned} slotId={`list:${slot.id}:owned`} context={context} />
-            </div>
-          )}
-          {others.length > 0 && (
-            <details className="gear-others">
-              <summary>
-                {others.length} autre{others.length > 1 ? "s" : ""} choix{pick ? "" : " avec une arme à une main"}
-              </summary>
-              <div className="mt-1.5 space-y-1.5">
-                {others.map((entry, index) => (
-                  <Choice key={`${entry.itemId}-${index}`} entry={entry} slotId={`list:${slot.id}:${index}`} context={context} tone={tone(entry, plan)} withSource />
-                ))}
-              </div>
-            </details>
-          )}
-        </div>
-      </td>
-      <td className="align-top">{pick && <Source source={pick.source} tone={tone(pick, plan)} />}</td>
-      <td className="align-top text-xs" data-label="Porté">
-        <WornAt row={row} context={context} />
-      </td>
-    </tr>
+    <>
+      <p className="bis-detail-label">{row.label}</p>
+      <div className="bis-detail-top">
+        {pick ? (
+          <DetailItem item={itemOf(pick, context)} slotId={slotId} context={context}>
+            <StatusBadge status={pick.status} context={context} />
+            <Delta value={pick.delta} />
+          </DetailItem>
+        ) : (
+          <p className="text-sm text-muted">Rien ici : l&apos;arme conseillée se tient à deux mains.</p>
+        )}
+        {pick && <Source source={pick.source} tone={tone(pick, plan)} />}
+      </div>
+      <div className="bis-blocks">
+        <DetailBlock title="Porté aujourd'hui">
+          <WornAt row={row} context={context} />
+        </DetailBlock>
+        {owned && (
+          <DetailBlock title="En attendant, déjà possédé">
+            <Choice entry={owned} slotId={`${slotId}:possede`} context={context} />
+          </DetailBlock>
+        )}
+      </div>
+      <Enchantments slot={slot.slot} gears={gears} recommended={slot.enchant} fallback={names[String(slot.enchant)]?.name} context={context} />
+      {others.length > 0 && (
+        <details className="gear-others">
+          <summary>
+            {others.length} autre{others.length > 1 ? "s" : ""} choix{pick ? "" : " avec une arme à une main"}
+          </summary>
+          <div className="mt-2 grid gap-2">
+            {others.map((entry, index) => (
+              <Choice key={`${entry.itemId}-${index}`} entry={entry} slotId={`${slotId}:${index}`} context={context} tone={tone(entry, plan)} withSource />
+            ))}
+          </div>
+        </details>
+      )}
+    </>
   );
 }
 
@@ -242,42 +299,21 @@ function WornAt({ row, context }: { row: ListRow; context: BisContext }) {
   return <Worn items={place ? worn.slice(Number(place) - 1, Number(place)) : worn} slot={row.slot.slot} context={context} />;
 }
 
-/** Un objet de la liste : vignette, nom (la bulle au survol), écart de valeur, où il est, et sa provenance en une ligne. */
-function Choice({ entry, slotId, context, strong, withSource, tone }: { entry: ListEntry; slotId: string; context: BisContext; strong?: boolean; withSource?: boolean; tone?: number }) {
-  const key = String(entry.itemId);
-  const { source } = entry;
+/** Un autre objet de la liste : vignette, nom (la bulle au survol), écart de valeur, où il est, et sa provenance en une ligne. */
+function Choice({ entry, slotId, context, withSource, tone }: { entry: ListEntry; slotId: string; context: BisContext; withSource?: boolean; tone?: number }) {
+  const item = itemOf(entry, context);
   return (
     <div className="flex items-start gap-2">
-      <ItemThumb icon={context.view.items[key]?.icon ?? entry.item?.icon} quality={quality(entry, context)} />
+      <ItemThumb icon={item.icon} quality={item.quality} />
       <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-          <button
-            type="button"
-            className={`quality-text text-left hover:underline ${strong ? "text-sm font-semibold" : "text-xs font-medium"}`}
-            data-quality={quality(entry, context) ?? undefined}
-            aria-describedby={context.tip?.slotId === slotId ? TOOLTIP_ID : undefined}
-            {...context.events(slotId, key)}
-          >
-            {itemLabel(entry, context)}
-          </button>
-          {entry.delta !== null && (
-            <span className="badge" data-tone={entry.delta > 0 ? "ok" : "muted"} title="Écart de valeur avec le premier choix, estimé par wowtbc.gg">
-              {entry.delta === 0 ? "équivalent" : `${percent.format(entry.delta)} %`}
-            </span>
-          )}
+          <ItemName item={item} slotId={slotId} context={context} className="text-xs font-medium" />
+          <Delta value={entry.delta} />
           <StatusBadge status={entry.status} context={context} />
         </p>
         {withSource && (
-          <p className="text-xs text-faint" title={source.english ?? undefined}>
-            {source.title}
-            {source.detail && (
-              <>
-                {" · "}
-                <span className="bis-place-text" data-group={tone}>
-                  {source.detail}
-                </span>
-              </>
-            )}
+          <p className="text-xs text-faint" title={entry.source.english ?? undefined}>
+            <SourceLine source={entry.source} tone={tone} />
           </p>
         )}
       </div>

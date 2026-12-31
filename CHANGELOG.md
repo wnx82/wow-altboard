@@ -4,6 +4,34 @@ Deux versions, chacune en SemVer : le **site** (`web/package.json`) et l'**agent
 (`agent/Directory.Build.props`, étiquette `agent-vX.Y.Z` pour une release). Le pied de page du
 tableau de bord affiche les deux. Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## Site 0.56.0 — 2026-12-31
+
+Le BiS a son onglet et se lit sur une fiche d'équipement ; le repos tient en un seul chiffre, avec ses
+points d'XP. Aucune migration.
+
+### Ajouté
+
+- Deux onglets sous l'en-tête d'un personnage : **Fiche** et **BiS niveau 60**
+  (`/characters/<numéro>/bis`). Passer au personnage voisin garde l'onglet en cours.
+- Le set BiS se lit sur la **fiche d'équipement du jeu** : armure à gauche et à droite, armes en bas. Chaque
+  emplacement donne l'objet, d'où il vient, et son état : porté, à équiper, à recevoir d'un autre
+  personnage, à obtenir (icône ternie).
+- Au centre, un **anneau d'avancement** et le détail de l'emplacement choisi : boss ou source, objet porté,
+  solution d'attente, enchantements, autres choix. À l'arrivée, la première pièce à équiper est
+  ouverte. Sur un petit écran, le détail s'ouvre sous l'emplacement touché.
+- Le repos donne aussi ses **points d'XP** (« 38 % · ≈ 6 800 XP »).
+
+### Modifié
+
+- Les quatre vues (BiS et pré-BiS, Guide Wowhead, BiS de mes objets, Résistance au feu) partagent cette
+  fiche ; les tableaux disparaissent. La section BiS quitte la fiche du personnage.
+- « D'où vient l'équipement » devient **Où aller** : pièces portées par donjon ou raid, icône et état
+  de chaque objet.
+- **Repos en un seul chiffre** : le site suppose toujours une auberge ou une capitale, au lieu d'une
+  fourchette. Hors capitale, l'infobulle le rappelle. Tri, comparaison, « Qui jouer maintenant », temps
+  jusqu'au 60 et notification « Repos plein » suivent la même règle ; dans l'export Excel, les colonnes « au
+  moins » et « au plus » deviennent « Repos estimé (%) » et « Repos estimé (XP) ».
+
 ## Site 0.55.0 — 2026-12-31
 
 Le BiS s'affiche à l'ouverture de la fiche, sans clic. Aucune migration.

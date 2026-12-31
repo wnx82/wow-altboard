@@ -15,7 +15,7 @@
                           ▼
 ┌───────────────────────── Application web (Next.js) ────────────────────────────┐
 │  POST /api/sync : jeton → limites → schéma strict → transaction d'upsert        │
-│  Pages : / · /characters/[id] · /accounts · /machines   (session requise)       │
+│  Pages : / · /characters/[id](/bis) · /accounts · /machines (session requise)   │
 │  Économie : /opportunities · /market · /crafting · /farming · /audit            │
 │  GET /api/export/xlsx · GET /api/economy/facts · GET /api/health                │
 └─────────────────────────┬──────────────────────────────────────────────────────┘

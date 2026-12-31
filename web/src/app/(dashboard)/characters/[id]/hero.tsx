@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { NeighborLink } from "@/components/character-tabs";
 import { ClassAvatar, FactionBadge, GameIcon, Meter, Money, StatTile } from "@/components/ui";
 import { maxLevelPlaytime } from "@/lib/dashboard/level-times";
 import type { CharacterDetail, CharacterLink } from "@/lib/dashboard/queries";
@@ -7,7 +8,7 @@ import { classIconUrl } from "@/lib/wow/icons";
 import { classKey, classLabel, formatDateTime, formatDuration, formatInteger, formatItemLevel, formatRelative, MAX_LEVEL, progressPercent } from "@/lib/wow/format";
 import { estimateRest, formatRestPercent, formatRestXp, REST_CAP, restDetail } from "@/lib/wow/rest";
 
-// En-tête de la fiche : voisins, identité, dates et tuiles de la vue générale.
+// En-tête commun aux onglets d'un personnage (voisins, identité, dates) et tuiles de la vue générale de sa fiche.
 
 export function CharacterHero({ character, neighbors, now }: { character: CharacterDetail; neighbors: { previous: CharacterLink | null; next: CharacterLink | null }; now: Date }) {
   const classIcon = classIconUrl(character.class);
@@ -134,18 +135,5 @@ export function OverviewTiles({ character, now, pace }: { character: CharacterDe
         hint={character.bankAt ? `Relevée ${formatRelative(character.bankAt, now)}` : "Jamais relevée"}
       />
     </section>
-  );
-}
-
-/** Personnage voisin dans l'ordre de l'accueil (niveau décroissant, puis nom). */
-function NeighborLink({ character, direction }: { character: CharacterLink | null; direction: "previous" | "next" }) {
-  if (!character) return null;
-  const previous = direction === "previous";
-  return (
-    <Link href={`/characters/${character.id}`} prefetch={false} rel={previous ? "prev" : "next"} className="hover:underline" data-class={classKey(character.class)}>
-      <span className="text-muted">{previous ? "← Précédent : " : "Suivant : "}</span>
-      <span className="class-text font-semibold">{character.name}</span>
-      {!previous && <span className="text-muted"> →</span>}
-    </Link>
   );
 }
