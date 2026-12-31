@@ -29,11 +29,8 @@ function sortValue(character: CharacterListItem, key: SortKey, now: Date): numbe
     case "progress":
       // Au niveau maximum, aucune progression : rangé avec les personnages sans expérience connue.
       return character.xp !== null && character.xpMax && (character.level === null || character.level < MAX_LEVEL) ? character.xp / character.xpMax : null;
-    case "rest": {
-      // Le repos certain ; à minimum égal, celui que donnerait une auberge.
-      const rest = estimateRest(character, now);
-      return rest && rest.low + rest.high / 1000;
-    }
+    case "rest":
+      return estimateRest(character, now)?.percent ?? null;
   }
 }
 

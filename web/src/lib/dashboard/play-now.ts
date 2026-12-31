@@ -100,14 +100,14 @@ export function playNow(input: PlayNowInput, now: Date): PlaySuggestion[] {
     }
 
     const rest = (character.level ?? 0) >= REST_MIN_LEVEL ? estimateRest(character, now) : null;
-    if (rest && rest.high >= REST_WORTH_PERCENT) {
-      const full = rest.low >= REST_CAP;
+    if (rest && rest.percent >= REST_WORTH_PERCENT) {
+      const full = rest.percent >= REST_CAP;
       reasons.push({
         kind: "rest",
         text: full ? "Repos plein, plus rien à gagner en attendant" : `Repos ${formatRest(rest)}`,
         tone: full ? "gold" : "info",
         href: sheet,
-        points: full ? 30 : 10 + Math.round((rest.low / REST_CAP) * 15),
+        points: full ? 30 : 10 + Math.round((rest.percent / REST_CAP) * 15),
       });
     }
 

@@ -88,7 +88,7 @@ describe("qui jouer maintenant", () => {
       list.map((entry) => [entry.character.id, entry.reasons[0].text]),
       [
         [1, "Repos plein, plus rien à gagner en attendant"],
-        [2, "Repos 84 %"],
+        [2, "Repos 84 % · ≈ 40 000 XP"],
       ],
     );
   });

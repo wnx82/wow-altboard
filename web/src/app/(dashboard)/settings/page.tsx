@@ -25,7 +25,7 @@ import { readSettings } from "@/lib/settings/store";
 import { DEFAULT_LABEL, formatTarget, MAX_LABEL_LENGTH, MAX_TARGETS, type ServiceKey } from "@/lib/status/config";
 import { syncStatusRuntime } from "@/lib/status/runtime";
 import { formatDateTime, formatInteger, formatRelative } from "@/lib/wow/format";
-import { estimateRest, formatRest } from "@/lib/wow/rest";
+import { estimateRest, formatRestPercent } from "@/lib/wow/rest";
 
 export const metadata: Metadata = { title: "Paramètres" };
 
@@ -54,7 +54,7 @@ export default async function SettingsPage() {
       class: character.class,
       level: character.level,
       account: character.account.label,
-      rest: rest && formatRest(rest),
+      rest: rest && formatRestPercent(rest),
       announced: !restMuted.includes(character.id),
     };
   });

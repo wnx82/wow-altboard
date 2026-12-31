@@ -62,7 +62,7 @@ En-têtes : `content-type: application/json`, `user-agent: WoW-AltBoard`, et
 | Rappel avant la fin d'un cooldown suivi | `cooldown.soon` | fin de recharge d'un cooldown suivi dans le délai réglé (une heure par défaut) ; une fois par fin de recharge | `cooldowns`, comme ci-dessus, avec `seconds` (secondes restantes) |
 | Cooldown suivi inutilisé depuis plus d'un jour | `cooldown.idle` | cooldown suivi disponible depuis au moins 24 heures sans relance (le « cooldown oublié » des statistiques) ; une fois par fin de recharge | `cooldowns`, avec `seconds` (secondes depuis la fin de recharge) |
 | Résumé quotidien des cooldowns | `cooldown.daily` | chaque jour à partir de 8 h (heure de Bruxelles) : cooldowns disponibles et ceux qui le seront dans les 24 heures. Rien de disponible ni d'attendu : rien n'est envoyé | `day`, `available` et `coming` (comme `cooldowns`), `profitCopper` (bénéfice disponible) |
-| Repos plein (150 %) d'un personnage | `character.rested` | un personnage du niveau 10 au niveau 59 atteint 150 % de repos ; une fois par repos. Un seul événement par passage, qui liste tous les personnages concernés (voir plus bas) | `restPercent` (150), `characters` : `characterId`, `character`, `level`, `account` (libellé masqué de l'écran), `certain` (`false` : seulement s'il est dans une auberge) |
+| Repos plein (150 %) d'un personnage | `character.rested` | un personnage du niveau 10 au niveau 59 atteint 150 % de repos ; une fois par repos. Un seul événement par passage, qui liste tous les personnages concernés (voir plus bas) | `restPercent` (150), `characters` : `characterId`, `character`, `level`, `account` (libellé masqué de l'écran), `certain` (`false` : le maximum suppose que le personnage dort dans une auberge) |
 | — | `test` | bouton **Envoyer un essai** | `{}` |
 
 Exemple d'alerte : « Alerte de prix : Étoffe de lin à 27 pc, seuil bas 30 pc (PvE · WoW Forever). »
@@ -108,8 +108,8 @@ est passée. Les personnages masqués ne sont pas annoncés.
   trois annonces. `last_cooldown_digest` retient le jour du dernier résumé.
 - **Repos plein** (site 0.52.0). L'addon n'écrit le repos qu'à la déconnexion : le site l'estime
   ensuite, minute par minute. Dans une capitale le chiffre est sûr ; ailleurs, l'addon ne dit pas si
-  le personnage dort dans une auberge, et l'annonce part au plus tôt avec la réserve « s'il est dans
-  une auberge ». Paramètres → Repos plein coupe l'annonce d'un personnage
+  le personnage dort dans une auberge, et le site le suppose (`certain` vaut alors `false` ; depuis le
+  site 0.56.0, le texte ne porte plus de réserve). Paramètres → Repos plein coupe l'annonce d'un personnage
   (`app_settings.rest_alert_muted`) ; son état avance quand même, si bien que la rétablir n'annonce
   rien du passé. `notification_state.rested_characters` retient les personnages déjà au maximum :
   relevé sans annonce au premier passage, effacé quand la case est décochée. Un personnage joué en

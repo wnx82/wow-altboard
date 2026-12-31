@@ -4,7 +4,7 @@ import { buildPace, formatPlayHours, levelEffort, PACE_MIN_SAMPLES, timeToMax, t
 
 const HOUR = 3600;
 const PACE = { secondsPerEffort: 80, samples: 12 };
-const rested = (low: number, high = low) => ({ recorded: low, low, high, capital: true });
+const rested = (percent: number) => ({ recorded: percent, percent, xp: percent * 907, assumed: false });
 
 describe("temps jusqu'au niveau maximum", () => {
   test("l'effort d'un niveau redonne l'expérience demandée par le jeu", () => {
@@ -34,8 +34,7 @@ describe("temps jusqu'au niveau maximum", () => {
   test("repos : 150 % donnent au mieux 75 % d'un niveau, jamais plus que ce qui reste", () => {
     const start = timeToMax({ level: 40, xp: 0, xpMax: 90_700 }, PACE, rested(150))!;
     assert.equal(start.restSavesSeconds, levelEffort(40) * 0.75 * 80);
-    // Fourchette : seule la valeur sûre compte.
-    assert.equal(timeToMax({ level: 40, xp: 0, xpMax: 90_700 }, PACE, rested(20, 80))!.restSavesSeconds, levelEffort(40) * 0.1 * 80);
+    assert.equal(timeToMax({ level: 40, xp: 0, xpMax: 90_700 }, PACE, rested(20))!.restSavesSeconds, levelEffort(40) * 0.1 * 80);
     const end = timeToMax({ level: 59, xp: 199_310, xpMax: 209_800 }, PACE, rested(150))!;
     assert.equal(end.restSavesSeconds, end.seconds);
   });

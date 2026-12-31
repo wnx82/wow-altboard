@@ -1,4 +1,4 @@
-import { MAX_LEVEL } from "./format";
+import { formatInteger, MAX_LEVEL } from "./format";
 
 // Repos d'un personnage, en part du niveau en cours, comme la barre du jeu et l'addon. Calcul pur.
 //
@@ -45,33 +45,55 @@ export type RestSource = { level: number | null; xpMax: number | null; restedXp:
 export type Rest = {
   /** À la dernière donnée connue de l'addon. */
   recorded: number;
-  /** Maintenant, au moins : hors auberge, sauf dans une capitale. */
-  low: number;
-  /** Maintenant, au plus : dans une auberge ou une capitale. Égal à low quand l'endroit ne laisse pas de doute. */
-  high: number;
-  capital: boolean;
+  /** Maintenant, comme si le personnage dormait dans une auberge ou une capitale. */
+  percent: number;
+  /** Le même repos en points d'expérience, l'unité de l'addon. */
+  xp: number;
+  /** Vrai quand `percent` serait plus bas hors d'une auberge, et que rien ne dit que le personnage y est. */
+  assumed: boolean;
 };
 
-/** Null au niveau maximum, qui ne gagne plus d'expérience, ou sans expérience connue. */
+/**
+ * L'addon ne dit pas si le personnage dort dans une auberge : on le suppose toujours (choix du
+ * propriétaire du site, qui s'y déconnecte). Null au niveau maximum, qui ne gagne plus d'expérience, ou
+ * sans expérience connue.
+ */
 export function estimateRest(source: RestSource, now: Date): Rest | null {
   if (source.level === null || source.level >= MAX_LEVEL || !source.xpMax) return null;
   // Sans repos, le jeu ne donne aucune valeur : l'addon n'écrit alors pas le champ.
   const recorded = Math.min(REST_CAP, ((source.restedXp ?? 0) / source.xpMax) * 100);
   const hours = Math.max(0, now.getTime() - new Date(source.sourceLastSeenAt).getTime()) / 3_600_000;
+  const after = (rate: number) => Math.min(REST_CAP, recorded + hours * rate);
+  const inside = after(PERCENT_PER_HOUR);
+  const percent = Math.round(inside);
   const capital = source.zone !== null && CAPITALS.has(zoneKey(source.zone));
-  const after = (rate: number) => Math.round(Math.min(REST_CAP, recorded + hours * rate));
-  const high = after(PERCENT_PER_HOUR);
-  return { recorded: Math.round(recorded), low: capital ? high : after(PERCENT_PER_HOUR * OUTSIDE_FACTOR), high, capital };
+  return {
+    recorded: Math.round(recorded),
+    percent,
+    xp: Math.round((inside / 100) * source.xpMax),
+    assumed: !capital && Math.round(after(PERCENT_PER_HOUR * OUTSIDE_FACTOR)) !== percent,
+  };
 }
 
-/** « 82 % », ou « 45 à 82 % » quand on ne sait pas si le personnage dort dans une auberge. */
-export const formatRest = (rest: Rest) => (rest.low === rest.high ? `${rest.high} %` : `${rest.low} à ${rest.high} %`);
+/** « 38 % ». */
+export const formatRestPercent = (rest: Rest) => `${rest.percent} %`;
+
+/** « ≈ 6 800 XP » ; exact une fois le maximum atteint. Null sans repos. */
+export function formatRestXp(rest: Rest): string | null {
+  if (rest.xp === 0) return null;
+  if (rest.percent >= REST_CAP) return `${formatInteger(rest.xp)} XP`;
+  const step = rest.xp >= 1_000 ? 100 : 10;
+  return `≈ ${formatInteger(Math.max(step, Math.round(rest.xp / step) * step))} XP`;
+}
+
+/** « 38 % · ≈ 6 800 XP ». */
+export const formatRest = (rest: Rest) => [formatRestPercent(rest), formatRestXp(rest)].filter(Boolean).join(" · ");
 
 /** D'où vient le chiffre, pour une infobulle ou une précision. */
 export function restDetail(rest: Rest): string {
   if (rest.recorded >= REST_CAP) return "Maximum atteint (150 % du niveau).";
   const recorded = `${rest.recorded} % à la dernière connexion.`;
-  if (rest.low >= REST_CAP) return `${recorded} Maximum atteint depuis (150 % du niveau).`;
-  if (rest.capital) return `${recorded} Estimé depuis, dans une capitale.`;
-  return rest.low === rest.high ? recorded : `${recorded} Estimé depuis : ${rest.low} % hors auberge, ${rest.high} % dans une auberge.`;
+  const inn = rest.assumed ? ", en supposant une auberge" : "";
+  if (rest.percent >= REST_CAP) return `${recorded} Maximum atteint depuis (150 % du niveau)${inn}.`;
+  return rest.percent === rest.recorded ? recorded : `${recorded} Estimé depuis${inn}.`;
 }

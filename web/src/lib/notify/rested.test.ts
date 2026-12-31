@@ -42,9 +42,9 @@ describe("repos plein : qui annoncer", () => {
     assert.ok(restedNotifications([character(1, 150)], played.rested, [], at(300)).event);
   });
 
-  test("hors capitale : annoncé dès que c'est possible, avec la réserve", () => {
+  test("hors capitale : annoncé comme dans une auberge ; la supposition reste dans les données", () => {
     const { event } = restedNotifications([character(1, 145, { zone: "Tanaris" })], [], [], at(8));
-    assert.match(event!.text, /^Perso1, niveau 20, a son repos plein \(s'il est dans une auberge\) :/);
+    assert.match(event!.text, /^Perso1, niveau 20, a son repos plein :/);
     assert.deepEqual((event!.data.characters as { certain: boolean }[]).map((fact) => fact.certain), [false]);
   });
 

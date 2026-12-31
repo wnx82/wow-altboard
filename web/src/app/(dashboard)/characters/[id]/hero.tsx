@@ -5,7 +5,7 @@ import type { CharacterDetail, CharacterLink } from "@/lib/dashboard/queries";
 import { formatPlayHours, timeToMax, timeToMaxDetail, type Pace } from "@/lib/dashboard/time-to-max";
 import { classIconUrl } from "@/lib/wow/icons";
 import { classKey, classLabel, formatDateTime, formatDuration, formatInteger, formatItemLevel, formatRelative, MAX_LEVEL, progressPercent } from "@/lib/wow/format";
-import { estimateRest, formatRest, REST_CAP, restDetail } from "@/lib/wow/rest";
+import { estimateRest, formatRestPercent, formatRestXp, REST_CAP, restDetail } from "@/lib/wow/rest";
 
 // En-tête de la fiche : voisins, identité, dates et tuiles de la vue générale.
 
@@ -102,11 +102,12 @@ export function OverviewTiles({ character, now, pace }: { character: CharacterDe
       <StatTile label="Or" value={<Money copper={character.moneyCopper} />} />
       <StatTile
         label="Repos"
-        value={rest ? formatRest(rest) : "—"}
+        value={rest ? formatRestPercent(rest) : "—"}
         hint={
           rest ? (
             <>
-              <Meter value={rest.low} max={REST_CAP} label={`Repos, sur un maximum de ${REST_CAP} % du niveau`} tone="rest" />
+              <Meter value={rest.percent} max={REST_CAP} label={`Repos, sur un maximum de ${REST_CAP} % du niveau`} tone="rest" />
+              {formatRestXp(rest) && <span className="mt-1 block text-text">{formatRestXp(rest)}</span>}
               <span className="mt-1 block">{restDetail(rest)}</span>
             </>
           ) : atMaxLevel ? (

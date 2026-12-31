@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { RestCell } from "@/components/character-list-views";
 import { LevelGainsChart, LevelProgressChart } from "@/components/level-charts";
 import { ScrollRegion } from "@/components/scroll-region";
 import { EmptyState, PageHeader, SectionTitle, StatTile } from "@/components/ui";
@@ -9,7 +10,7 @@ import { buildLevelProgress } from "@/lib/dashboard/levels";
 import { listCharacters, listLevelSnapshots } from "@/lib/dashboard/queries";
 import { formatPlayHours, loadPace, timeToMax, timeToMaxDetail } from "@/lib/dashboard/time-to-max";
 import { classKey, formatDateTime, formatRelative, MAX_LEVEL } from "@/lib/wow/format";
-import { estimateRest, formatRest, restDetail } from "@/lib/wow/rest";
+import { estimateRest } from "@/lib/wow/rest";
 
 export const metadata: Metadata = { title: "Niveaux" };
 
@@ -158,8 +159,8 @@ export default async function LevelsPage({ searchParams }: PageProps<"/levels">)
                           {last.percent !== null && <span className="text-muted"> · {Math.min(last.percent, 99)} %</span>}
                         </td>
                         <td className="num">{entry.gained > 0 ? `+${entry.gained}` : "—"}</td>
-                        <td className="num whitespace-nowrap" title={rest ? restDetail(rest) : undefined}>
-                          {rest ? formatRest(rest) : "—"}
+                        <td className="num">
+                          <RestCell rest={rest} />
                         </td>
                         <td className="num whitespace-nowrap" title={remaining && pace ? timeToMaxDetail(remaining, pace) : undefined}>
                           {remaining ? formatPlayHours(remaining.seconds) : "—"}
@@ -178,7 +179,7 @@ export default async function LevelsPage({ searchParams }: PageProps<"/levels">)
               {pace
                 ? `Temps de jeu restant estimé, au rythme médian de ${pace.samples} niveaux mesurés par Allemano Ledger sur tous vos personnages, appliqué à l'expérience que demande chaque niveau. `
                 : "Temps de jeu restant : il faut au moins trois niveaux mesurés par Allemano Ledger, à partir du niveau 10. "}
-              Repos : estimé depuis la dernière connexion, une fourchette quand on ne sait pas si le personnage dort dans une auberge.
+              Repos : estimé depuis la dernière connexion, en supposant que le personnage dort dans une auberge ou une capitale.
             </p>
           </section>
         </>

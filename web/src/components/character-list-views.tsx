@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ScrollRegion } from "@/components/scroll-region";
 import type { CharacterListItem } from "@/lib/dashboard/queries";
 import { classKey, classLabel, formatDateTime, formatItemLevel, formatRelative, levelProgressPercent } from "@/lib/wow/format";
-import { estimateRest, formatRest, REST_CAP, restDetail, type Rest } from "@/lib/wow/rest";
+import { estimateRest, formatRest, formatRestPercent, formatRestXp, REST_CAP, restDetail, type Rest } from "@/lib/wow/rest";
 import { ClassAvatar, FactionBadge, Meter, Money, ProfessionIcon, RankMedal } from "./ui";
 
 // Les deux vues de la liste des personnages de l'accueil : cartes et tableau.
@@ -28,8 +28,9 @@ export function TagList({ tags, className = "" }: { tags: string[]; className?: 
 export function RestCell({ rest }: { rest: Rest | null }) {
   if (!rest) return <span className="text-faint">—</span>;
   return (
-    <span className={`whitespace-nowrap ${rest.low >= REST_CAP ? "text-ok" : ""}`} title={restDetail(rest)}>
-      {formatRest(rest)}
+    <span className={`whitespace-nowrap ${rest.percent >= REST_CAP ? "text-ok" : ""}`} title={restDetail(rest)}>
+      {formatRestPercent(rest)}
+      <span className="block text-xs text-muted">{formatRestXp(rest)}</span>
     </span>
   );
 }
@@ -87,7 +88,7 @@ export function CharacterCard({ character, now, rank }: { character: CharacterLi
             <span>Repos</span>
             <span className="tabular-nums">{formatRest(rest)}</span>
           </div>
-          <Meter value={rest.low} max={REST_CAP} label={`Repos de ${character.name}, sur un maximum de ${REST_CAP} % du niveau`} tone="rest" />
+          <Meter value={rest.percent} max={REST_CAP} label={`Repos de ${character.name}, sur un maximum de ${REST_CAP} % du niveau`} tone="rest" />
         </div>
       )}
 

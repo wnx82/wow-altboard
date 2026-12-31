@@ -253,8 +253,9 @@ capitale, quatre fois moins vite ailleurs, 150 % au plus (règles de WoW Classic
 - Vérifié sur des fichiers réels : le plafond (`5400` pour `xpMax = 3600`, `600` pour `400`) et le gain
   en capitale (`62` → `188` en 7 249 s à Stormwind, `xpMax = 10100` : 126 contre 127 attendus).
 - Non vérifié : le gain hors auberge, faute de relevés sans expérience gagnée entre les deux.
-- L'addon n'enregistre pas si le personnage est dans une auberge. Hors capitale, le site donne donc une
-  fourchette, du gain hors auberge à celui d'une auberge.
+- L'addon n'enregistre pas si le personnage est dans une auberge. Le site le suppose toujours et donne un
+  seul chiffre, en % du niveau et en points d'expérience ; hors capitale, l'infobulle le rappelle. Avant le
+  site 0.56.0, il donnait une fourchette, du gain hors auberge à celui d'une auberge.
 
 ## 6. Référentiel `items`
 

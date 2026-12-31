@@ -8,8 +8,7 @@ import { estimateRest, REST_CAP } from "@/lib/wow/rest";
 import type { NotificationEvent } from "./events";
 
 // Repos plein : un personnage qui atteint 150 % n'en gagne plus tant qu'il n'est pas joué. Le repos hors
-// jeu est estimé (lib/wow/rest.ts) : l'annonce part dès que le maximum est possible, et dit quand il
-// suppose une auberge. Une fois par repos : le personnage doit repasser sous le maximum pour être annoncé
+// jeu est estimé (lib/wow/rest.ts), en supposant une auberge comme partout sur le site. Une fois par repos : le personnage doit repasser sous le maximum pour être annoncé
 // de nouveau.
 
 type Restable = Pick<CharacterListItem, "id" | "name" | "level" | "xpMax" | "restedXp" | "zone" | "sourceLastSeenAt" | "hidden" | "account">;
@@ -24,17 +23,16 @@ export type RestedFact = {
   level: number;
   account: string;
   zone: string | null;
-  /** Faux : seulement s'il s'est déconnecté dans une auberge. */
+  /** Faux : le maximum suppose que le personnage dort dans une auberge. */
   certain: boolean;
   sourceLastSeenAt: string;
 };
 
 export function restedEvent(facts: readonly RestedFact[]): NotificationEvent {
-  const caveat = (fact: RestedFact) => (fact.certain ? "" : " (s'il est dans une auberge)");
   const text =
     facts.length === 1
-      ? `${facts[0].character}, niveau ${facts[0].level}, a son repos plein${caveat(facts[0])} : le jouer rapporte double, attendre ne rapporte plus rien.`
-      : `${facts.length} personnages ont leur repos plein : ${facts.map((fact) => `${fact.character} niveau ${fact.level}${caveat(fact)}`).join(", ")}.`;
+      ? `${facts[0].character}, niveau ${facts[0].level}, a son repos plein : le jouer rapporte double, attendre ne rapporte plus rien.`
+      : `${facts.length} personnages ont leur repos plein : ${facts.map((fact) => `${fact.character} niveau ${fact.level}`).join(", ")}.`;
   return { key: "rested", event: "character.rested", text, data: { restPercent: REST_CAP, characters: facts } };
 }
 
@@ -54,7 +52,7 @@ export function restedNotifications(
   for (const character of characters) {
     if (!canAnnounceRest(character)) continue;
     const rest = estimateRest(character, now);
-    if (rest === null || rest.high < REST_CAP) continue;
+    if (rest === null || rest.percent < REST_CAP) continue;
     rested.push(character.id);
     if (previous === null || previous.includes(character.id) || muted.includes(character.id)) continue;
     facts.push({
@@ -63,7 +61,7 @@ export function restedNotifications(
       level: character.level!,
       account: character.account.label,
       zone: character.zone,
-      certain: rest.low >= REST_CAP,
+      certain: !rest.assumed,
       sourceLastSeenAt: character.sourceLastSeenAt,
     });
   }

@@ -65,9 +65,10 @@ test("le classeur contient une feuille par thème et les valeurs de la base", as
   assert.deepEqual(mage.slice(0, 6), ["Élodie Brisefer", "ClassicBetaPvE2", "Alliance", "Mage", "Éolide de l’Ordre suprême", 25]);
   assert.deepEqual([mage[8], mage[9], mage[10], mage[13], mage[14]], [16.25, 8.0964, 80964, "Compte 11…#1", "PC-FIXTURE"]);
   // Repos, en fin de feuille pour ne décaler aucune colonne : relevé, puis estimé à l'heure de l'export.
-  assert.deepEqual(rowValues(characters, 1).slice(18), ["Repos relevé (%)", "Repos estimé, au moins (%)", "Repos estimé, au plus (%)"]);
-  const [recorded, low, high] = mage.slice(18) as number[];
-  assert.ok(recorded >= 0 && recorded <= low && low <= high && high <= 150);
+  assert.deepEqual(rowValues(characters, 1).slice(18), ["Repos relevé (%)", "Repos estimé (%)", "Repos estimé (XP)"]);
+  const [recorded, percent, xp] = mage.slice(18) as number[];
+  assert.ok(recorded >= 0 && recorded <= percent && percent <= 150);
+  assert.equal(Math.round((xp / (mage[7] as number)) * 100), percent);
   // Heure murale à Bruxelles du relevé en jeu (1791118113 = 4 octobre 2026, 14:48:33 heure d'été).
   assert.equal((mage[15] as Date).toISOString(), "2026-10-04T14:48:33.000Z");
 

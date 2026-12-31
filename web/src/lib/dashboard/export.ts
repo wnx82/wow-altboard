@@ -15,7 +15,7 @@ const gold = (copper: number | null) => (copper === null ? null : copper / 10_00
 /** Repos à la dernière donnée, puis estimé à l'heure de l'export ; vide au niveau maximum. */
 function restCells(character: CharacterListItem, now: Date): (number | null)[] {
   const rest = estimateRest(character, now);
-  return rest === null ? [null, null, null] : [rest.recorded, rest.low, rest.high];
+  return rest === null ? [null, null, null] : [rest.recorded, rest.percent, rest.xp];
 }
 
 export function exportFileName(now: Date): string {
@@ -92,7 +92,7 @@ export async function buildExport(db: Database, now: Date): Promise<Buffer> {
         { header: "Niveau d'objet", width: 14 }, { header: "Or (po)", width: 12 }, { header: "Or (cuivre)", width: 13 }, { header: "Guilde", width: 26 },
         { header: "Zone", width: 28 }, { header: "Compte", width: 20 }, { header: "PC", width: 22 }, { header: "Dernière donnée AltBoard", width: 24 },
         { header: "Dernière synchronisation", width: 24 }, { header: "Masqué dans l'addon", width: 20 },
-        { header: "Repos relevé (%)", width: 16 }, { header: "Repos estimé, au moins (%)", width: 25 }, { header: "Repos estimé, au plus (%)", width: 24 },
+        { header: "Repos relevé (%)", width: 16 }, { header: "Repos estimé (%)", width: 16 }, { header: "Repos estimé (XP)", width: 17 },
       ],
       rows: characters.map((c) => [
         c.name, c.realm, c.faction, classLabel(c.class), c.race, c.level, c.xp, c.xpMax, c.itemLevel, gold(c.moneyCopper), c.moneyCopper, c.guild, c.zone,

@@ -63,7 +63,7 @@ export function timeToMax(character: { level: number | null; xp: number | null; 
   const done = xp !== null && xpMax !== null && xpMax > 0 ? Math.max(0, Math.min(1, xp / xpMax)) : 0;
   let effort = levelEffort(level) * (1 - done);
   for (let next = level + 1; next < MAX_LEVEL; next++) effort += levelEffort(next);
-  const saved = Math.min(effort, ((rest?.low ?? 0) / 200) * levelEffort(level));
+  const saved = Math.min(effort, ((rest?.percent ?? 0) / 200) * levelEffort(level));
   return { seconds: Math.round(effort * pace.secondsPerEffort), restSavesSeconds: Math.round(saved * pace.secondsPerEffort), levels: MAX_LEVEL - level };
 }
 
