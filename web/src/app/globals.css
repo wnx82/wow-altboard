@@ -2032,7 +2032,12 @@ body {
     .bis-column[data-column="weapons"] { grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); padding-top: 0.9rem; border-top: 1px solid rgb(227 189 106 / 0.12); }
   }
   @media (min-width: 1024px) {
-    .bis-doll { padding: 1.15rem; grid-template-columns: minmax(0, 17rem) minmax(0, 1fr) minmax(0, 17rem); grid-template-areas: "left center right" "weapons weapons weapons"; }
+    .bis-doll { padding: 1.15rem; grid-template-columns: minmax(0, 17rem) minmax(0, 1fr) minmax(0, 17rem); grid-template-areas: "left center right"; grid-template-rows: repeat(4, auto) 1fr; }
+    /* Le centre, long quand une case s'ouvre, longe toutes les rangées : les armes restent sous l'armure, de part et d'autre. */
+    .bis-center { grid-area: 1 / 2 / span 5; }
+    .bis-column[data-column="weapons"] { display: contents; }
+    .bis-column[data-column="weapons"] > li:nth-child(odd) { grid-column: 1; }
+    .bis-column[data-column="weapons"] > li:nth-child(even) { grid-column: 3; }
     .bis-slot[aria-pressed="true"] { border-color: var(--gold); background-color: rgb(227 189 106 / 0.1); box-shadow: 0 0 0 1px var(--gold); }
   }
   @media (min-width: 1280px) {
@@ -2062,6 +2067,7 @@ body {
   .bis-slot[data-state="missing"] .bis-slot-icon img { filter: saturate(0.45) brightness(0.72); }
   .bis-slot-text { display: grid; flex: 1; gap: 0.08rem; min-width: 0; line-height: 1.28; }
   .bis-slot-label { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; font-size: 0.64rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: rgb(227 189 106 / 0.78); }
+  .bis-slot-label .bis-ilvl { font-size: inherit; color: inherit; }
   .bis-state { flex: none; letter-spacing: 0.02em; text-transform: none; font-size: 0.7rem; color: var(--state); }
   .bis-slot[data-state="missing"] .bis-state, .bis-slot[data-state="empty"] .bis-state { color: var(--muted); }
   .bis-slot-name, .bis-slot-note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2114,6 +2120,33 @@ body {
   .bis-detail-icon { flex: none; width: 3.75rem; height: 3.75rem; }
   .bis-blocks { display: grid; gap: 0.6rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
   .bis-block { min-width: 0; padding: 0.6rem 0.75rem 0.7rem; border: 1px solid var(--line); border-radius: 0.6rem; background: rgb(7 10 18 / 0.4); overflow-wrap: anywhere; }
+  /* Possibilités et enchantements d'un emplacement : une ligne par choix, le retenu cerclé d'or. */
+  .bis-options { display: grid; gap: 0.5rem; }
+  .bis-options-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.35rem 1rem; }
+  .bis-option-list { display: grid; gap: 0.35rem; }
+  .bis-option {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem 0.75rem;
+    padding: 0.5rem 0.65rem;
+    border: 1px solid var(--line);
+    border-radius: 0.6rem;
+    background: rgb(7 10 18 / 0.4);
+    overflow-wrap: anywhere;
+  }
+  .bis-option[data-picked] { border-color: rgb(227 189 106 / 0.55); background: rgb(227 189 106 / 0.08); }
+  .bis-option > :first-child { flex: 1 1 14rem; min-width: 0; }
+  .bis-option-side { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: 0.6rem; margin-left: auto; }
+  .bis-pick { min-height: 2rem; padding: 0.2rem 0.65rem; font-size: 0.75rem; white-space: nowrap; }
+  .bis-sort { width: auto; min-height: 2rem; padding-block: 0.2rem; font-size: 0.75rem; }
+  @media (pointer: coarse) {
+    .bis-pick, .bis-sort { min-height: 2.5rem; }
+    .bis-sort { font-size: 1rem; }
+  }
+  .bis-ilvl { font-size: 0.75rem; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
+  .bis-star { color: var(--gold); }
+  .segmented-option small { margin-left: 0.4rem; font-size: 0.7rem; font-weight: 500; opacity: 0.75; }
   .bis-set { padding: 0.75rem 0.9rem; border: 1px solid rgb(227 189 106 / 0.18); border-radius: 0.7rem; background: rgb(7 10 18 / 0.35); }
   .bis-pips { display: inline-flex; align-items: center; gap: 0.25rem; }
   .bis-pips > span[aria-hidden] { width: 0.6rem; height: 0.6rem; border: 1px solid rgb(227 189 106 / 0.5); border-radius: 999px; }

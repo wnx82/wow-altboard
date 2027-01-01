@@ -1600,6 +1600,27 @@ export const characterBisSpecs = pgTable(
   (t) => [check("character_bis_specs_spec_check", sql`char_length(${t.spec}) between 3 and 60`)],
 );
 
+// Choix de l'utilisateur dans une liste BiS : l'objet et l'enchantement retenus à un emplacement, à la place
+// de ceux que la liste conseille (null : celui de la liste). list : spécialisation et liste (« warlock/affliction:t1 ») ;
+// slot : emplacement chez wowtbc.gg (« finger 2 »). Pas de ligne sans choix.
+export const characterBisChoices = pgTable(
+  "character_bis_choices",
+  {
+    characterId: characterId(),
+    list: text("list").notNull(),
+    slot: text("slot").notNull(),
+    itemId: integer("item_id"),
+    enchantId: integer("enchant_id"),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.characterId, t.list, t.slot] }),
+    check("character_bis_choices_list_check", sql`char_length(${t.list}) between 3 and 80`),
+    check("character_bis_choices_slot_check", sql`char_length(${t.slot}) between 3 and 20`),
+    check("character_bis_choices_any_check", sql`${t.itemId} is not null or ${t.enchantId} is not null`),
+  ],
+);
+
 // Étiquettes d'un personnage (« principal », « reroll », « banque »…), en minuscules.
 export const characterTags = pgTable(
   "character_tags",

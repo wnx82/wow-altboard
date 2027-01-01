@@ -3,7 +3,8 @@ import type { GearSlotId } from "./guide";
 
 // Listes BiS et pré-BiS de wowtbc.gg pour WoW Forever. Chaque page de spécialisation charge un fichier
 // JSON (page-data.json) : les listes (« pre-raid », « pre-raid-realistic », « t1 »), et le détail de
-// tous les objets et enchantements du jeu. Seuls ceux que les listes citent sont gardés. Le premier
+// tous les objets et enchantements du jeu. Seuls ceux que les listes citent sont gardés, et le niveau
+// d'objet de tous : la table du jeu ne publie pas celui de beaucoup de butins de raid. Le premier
 // objet d'un emplacement est le BiS, les suivants sont les autres choix avec l'écart de valeur que le
 // site estime. Fonctions pures : la lecture réseau est dans store.ts.
 
@@ -28,7 +29,8 @@ export type ListItem = { name: string; quality: number | null; icon: string | nu
 /** Enchantement cité ; name est le nom anglais, qui sert quand enchants-data.ts ne le connaît pas encore. */
 export type ListEnchant = { name: string };
 
-export type BisLists = { lists: BisList[]; items: Record<string, ListItem>; enchants: Record<string, ListEnchant> };
+/** levels : niveau d'objet, sous l'identifiant ; absent des listes lues avant la version 0.57.0 du site. */
+export type BisLists = { lists: BisList[]; items: Record<string, ListItem>; enchants: Record<string, ListEnchant>; levels?: Record<string, number> };
 
 const MAX_LISTS = 8;
 const MAX_OPTIONS = 12;
@@ -58,6 +60,9 @@ const QUALITIES: Readonly<Record<string, number>> = { poor: 0, common: 1, uncomm
 
 /** Listes reconnues : les deux pré-BiS, puis un BiS par palier de raid (« t1 », « t2 », « t2.5 »…). */
 const LIST_ID = /^(?:pre-raid|pre-raid-realistic|t\d(?:\.5)?)$/;
+export const isListId = (id: string) => LIST_ID.test(id);
+/** Emplacement du personnage sous celui de la liste (« finger 2 » : doigts), ou undefined. */
+export const listSlot = (slotId: string): GearSlotId | undefined => (Object.hasOwn(SLOTS, slotId) ? SLOTS[slotId] : undefined);
 
 const itemId = z.number().int().positive().max(2_147_483_647);
 const text = z.string().trim().max(200);
@@ -77,6 +82,7 @@ const gear = z.object({
   source: text.optional(),
   source_type: text.optional(),
 });
+const level = z.object({ id: itemId, ilvl: z.number().int().positive().max(1_000) });
 const enchant = z.object({ id: itemId, name: text.min(1) });
 
 const readOptions = (options: z.infer<typeof option>[]): ListOption[] => options.slice(0, MAX_OPTIONS).map((entry) => ({ itemId: entry.id, delta: entry.delta ?? null }));
@@ -116,7 +122,10 @@ export function parseBisLists(body: string): BisLists | null {
   const citedItems = new Set(lists.flatMap((entry) => entry.slots.flatMap((slot) => slot.options.map((choice) => choice.itemId))));
   const citedEnchants = new Set(lists.flatMap((entry) => entry.slots.map((slot) => slot.enchant)));
   const items: BisLists["items"] = {};
+  const levels: Record<string, number> = {};
   for (const value of gearData) {
+    const leveled = level.safeParse(value);
+    if (leveled.success) levels[String(leveled.data.id)] = leveled.data.ilvl;
     const read = gear.safeParse(value);
     if (!read.success || !citedItems.has(read.data.id)) continue;
     const { data } = read;
@@ -134,7 +143,7 @@ export function parseBisLists(body: string): BisLists | null {
     const read = enchant.safeParse(value);
     if (read.success && citedEnchants.has(read.data.id)) enchants[String(read.data.id)] = { name: read.data.name };
   }
-  return { lists, items, enchants };
+  return { lists, items, enchants, levels };
 }
 
 /** Nom et explication d'une liste, pour le sélecteur. */

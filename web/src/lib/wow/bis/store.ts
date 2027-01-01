@@ -1,9 +1,9 @@
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, like, ne, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import * as t from "@/db/schema";
 import { type Fetch, readLimited } from "@/lib/economy/item-names";
 import { type BisGuide, parseBisGuide, parseRaidLoot, type RaidLoot } from "./guide";
-import { type BisLists, parseBisLists } from "./lists";
+import { type BisLists, listSlot, parseBisLists } from "./lists";
 import { type BisSpec, findSpec, guideUrl, isGuideKey, listDataUrl, listKey, listPageUrl, ONYXIA_LOOT_KEY } from "./specs";
 
 // Guides de Wowhead gardés en base. Un guide est lu chez Wowhead la première fois que sa vue s'ouvre sur
@@ -133,11 +133,11 @@ function isStale(row: { fetchedAt: Date } | undefined, options: { now: Date; for
   return options.now.getTime() - row.fetchedAt.getTime() >= (options.force ? REFRESH_PAUSE_MS : FRESH_MS);
 }
 
-/** Listes de wowtbc.gg d'une spécialisation, relues si elles manquent ou datent, comme les guides. */
+/** Listes de wowtbc.gg d'une spécialisation, relues si elles manquent ou datent, comme les guides, ou si elles datent d'avant les niveaux d'objet. */
 export async function ensureLists(db: Database, spec: BisSpec, options: { now: Date; fetch?: Fetch; force?: boolean }): Promise<GuideResult> {
   const key = listKey(spec);
   const stored = (await loadGuides(db, [key])).get(key);
-  if (!isStale(stored, options)) return { ok: true };
+  if (!isStale(stored, options) && isBisLists(stored?.data) && stored.data.levels) return { ok: true };
   const result = await refreshLists(db, spec, options);
   if (result.ok) return result;
   console.error(JSON.stringify({ event: "bis.guide.failed", key, error: result.error }));
@@ -173,4 +173,64 @@ export async function saveCharacterSpec(db: Database, characterId: number, spec:
     .insert(t.characterBisSpecs)
     .values({ characterId, spec, updatedAt: now })
     .onConflictDoUpdate({ target: t.characterBisSpecs.characterId, set: { spec, updatedAt: now } });
+}
+
+/** Choix d'un emplacement ; null : celui de la liste. */
+export type BisChoice = { itemId: number | null; enchantId: number | null };
+/** Choix d'une spécialisation : par liste (« t1 »), puis par emplacement (« finger 2 »). */
+export type BisChoices = Record<string, Record<string, BisChoice>>;
+
+const choiceKey = (spec: string, list: string) => `${spec}:${list}`;
+
+/** Choix d'un personnage pour une spécialisation, toutes listes confondues. */
+export async function loadBisChoices(db: Database, characterId: number, spec: string): Promise<BisChoices> {
+  const prefix = choiceKey(spec, "");
+  const { list, slot, itemId, enchantId } = t.characterBisChoices;
+  const rows = await db
+    .select({ list, slot, itemId, enchantId })
+    .from(t.characterBisChoices)
+    .where(and(eq(t.characterBisChoices.characterId, characterId), like(list, `${prefix}%`)));
+  const choices: BisChoices = {};
+  for (const row of rows) (choices[row.list.slice(prefix.length)] ??= {})[row.slot] = { itemId: row.itemId, enchantId: row.enchantId };
+  return choices;
+}
+
+/**
+ * Retient l'objet ou l'enchantement d'un emplacement ; null rend la main à la liste. Un anneau ou un bijou
+ * choisi à une place quitte l'autre : il ne se porte qu'une fois.
+ */
+export async function saveBisChoice(
+  db: Database,
+  target: { characterId: number; spec: string; list: string; slot: string },
+  change: { itemId: number | null } | { enchantId: number | null },
+  now: Date,
+): Promise<void> {
+  const table = t.characterBisChoices;
+  const key = { characterId: target.characterId, list: choiceKey(target.spec, target.list), slot: target.slot };
+  const ofList = and(eq(table.characterId, key.characterId), eq(table.list, key.list));
+  const [column, value] = "itemId" in change ? (["itemId", change.itemId] as const) : (["enchantId", change.enchantId] as const);
+  const other = column === "itemId" ? table.enchantId : table.itemId;
+  await db.transaction(async (tx) => {
+    if (value === null) {
+      // Ligne sans autre choix : elle part, la base refuse une ligne vide.
+      await tx.delete(table).where(and(ofList, eq(table.slot, key.slot), sql`${other} is null`));
+      await tx.update(table).set({ [column]: null, updatedAt: now }).where(and(ofList, eq(table.slot, key.slot)));
+      return;
+    }
+    const twins = column === "itemId" && /[12]$/.test(key.slot) ? [1, 2].map((place) => key.slot.replace(/[12]$/, String(place))).filter((slot) => listSlot(slot) !== undefined) : [];
+    if (twins.length > 0) {
+      const twin = and(ofList, inArray(table.slot, twins), ne(table.slot, key.slot), eq(table.itemId, value));
+      await tx.delete(table).where(and(twin, sql`${table.enchantId} is null`));
+      await tx.update(table).set({ itemId: null, updatedAt: now }).where(twin);
+    }
+    await tx
+      .insert(table)
+      .values({ ...key, [column]: value, updatedAt: now })
+      .onConflictDoUpdate({ target: [table.characterId, table.list, table.slot], set: { [column]: value, updatedAt: now } });
+  });
+}
+
+/** Oublie tous les choix d'une liste : elle redevient celle de wowtbc.gg. */
+export async function clearBisChoices(db: Database, target: { characterId: number; spec: string; list: string }): Promise<void> {
+  await db.delete(t.characterBisChoices).where(and(eq(t.characterBisChoices.characterId, target.characterId), eq(t.characterBisChoices.list, choiceKey(target.spec, target.list))));
 }

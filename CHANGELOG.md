@@ -4,6 +4,35 @@ Deux versions, chacune en SemVer : le **site** (`web/package.json`) et l'**agent
 (`agent/Directory.Build.props`, étiquette `agent-vX.Y.Z` pour une release). Le pied de page du
 tableau de bord affiche les deux. Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## Site 0.57.0 — 2027-01-01
+
+Le set BiS se choisit pièce par pièce, chaque enchantement a son prix, et chaque set son niveau d'objet.
+Migration `0035_bis_choices` (ajouts seuls).
+
+### Ajouté
+
+- **Choisir son BiS** : dans « BiS et pré-BiS », chaque emplacement montre toutes les possibilités de la
+  liste et un bouton « Choisir ». Le choix vaut pour ce personnage, cette spécialisation et cette liste ;
+  l'avancement, « Où aller » et les totaux le suivent. « Votre choix » revient au conseil, « Oublier mes
+  choix » remet toute la liste. Une arme à une main rend la main gauche ; un anneau ou un bijou ne se
+  choisit qu'à une place.
+- **Tri des possibilités** : classement, niveau d'objet, déjà à vous, provenance (dans l'adresse, `?tri=`).
+  Il vaut aussi pour les choix du guide Wowhead.
+- **Prix des enchantements** d'après leurs composants, avec le détail de chacun : prix de NaowhForever pour la
+  faction du personnage, marchand s'il est moins cher, sinon Auctionator ; un composant fabriqué compte au
+  plus bas de son prix et de celui de ses propres composants. Un composant sans prix connu donne « au
+  moins … », jamais zéro. L'enchantement retenu se choisit aussi, et le set affiche le total.
+- Vue **Équipement porté** : chaque pièce portée, son enchantement ou « Sans enchantement », les
+  enchantements possibles avec leur prix, et ce que coûte d'enchanter ce qui ne l'est pas.
+- **Niveau d'objet** de chaque pièce et de chaque set, à côté de celui de l'équipement porté. La moyenne suit
+  la règle du jeu : seize places, une place vide compte zéro, une arme à deux mains compte double.
+
+### Modifié
+
+- Les armes encadrent le détail sur un grand écran, au lieu de passer sous une longue liste.
+- Les listes de wowtbc.gg gardées sans niveau d'objet se relisent seules, une fois, à l'ouverture de l'onglet.
+- `tools/make-bis-sources.mjs` relève les composants de chaque enchantement (Wowhead, wago.tools).
+
 ## Site 0.56.0 — 2026-12-31
 
 Le BiS a son onglet et se lit sur une fiche d'équipement ; le repos tient en un seul chiffre, avec ses

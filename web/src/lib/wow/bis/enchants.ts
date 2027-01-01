@@ -24,7 +24,12 @@ export type EnchantData = {
   stats?: EnchantStats;
   /** Effet qui ne se réduit pas à des caractéristiques, dans les mots du jeu. */
   text?: string;
-  reagents?: string;
+  /** Objet de métier qui porte l'enchantement (renfort, lunette, pointe de bouclier). */
+  item?: number;
+  /** Composants : identifiant d'objet et quantité ; absent quand l'enchantement se vend ou se gagne. */
+  materials?: readonly (readonly [itemId: number, count: number])[];
+  /** Or demandé par la quête, en pièces de cuivre. */
+  copper?: number;
   source: string;
   place: string;
 };
@@ -173,6 +178,13 @@ export type EnchantChoices = {
   /** Rangs inférieurs d'un enchantement déjà cité, moins chers. */
   lower: Enchant[];
 };
+
+/** Tous les enchantements possibles, du conseillé aux rangs inférieurs. */
+export const allEnchants = ({ recommended, useful, special, other, lower }: EnchantChoices): Enchant[] => [...(recommended ? [recommended] : []), ...useful, ...special, ...other, ...lower];
+
+/** Enchantement retenu pour un objet : le choix de l'utilisateur s'il va sur l'objet, sinon le conseillé ; null sans l'un ni l'autre. */
+export const pickEnchant = (choices: EnchantChoices | null, chosen: number | null): Enchant | null =>
+  (choices && chosen !== null && allEnchants(choices).find((enchant) => enchant.id === chosen)) || (choices?.recommended ?? null);
 
 /** Bonus de récolte, de pêche ou de monture : rien pour le combat. */
 const UTILITY = /dépeçage|herboristerie|minage|pêche|monture|récoltez/i;

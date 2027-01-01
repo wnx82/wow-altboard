@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { after, before, beforeEach, describe, test } from "node:test";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import * as t from "@/db/schema";
 import { countRows, openTestDatabase, type TestDatabase } from "@/db/testing";
 import { createAgentToken } from "@/lib/agent-tokens";
@@ -11,13 +11,14 @@ import { loadGearPlanner } from "@/lib/dashboard/gear-planner-data";
 import { processSync } from "@/lib/sync/process";
 import type { SyncPayload } from "@/lib/sync/schema";
 import { tooltipUrl } from "../item-tooltips";
+import { loadEnchantPrices } from "./enchant-prices";
 import { loadCharacterBis } from "./load";
 import { planOwned } from "./owned";
 import { readOwnedTooltips } from "./owned-load";
 import { planBis } from "./plan";
 import { pickList, planList } from "./list-plan";
 import { findSpec, guideUrl, listDataUrl, listKey, ONYXIA_LOOT_KEY } from "./specs";
-import { ensureGuides, ensureLists, FRESH_MS, loadCharacterSpec, loadGuides, REFRESH_PAUSE_MS, refreshGuide, saveCharacterSpec } from "./store";
+import { clearBisChoices, ensureGuides, ensureLists, FRESH_MS, loadBisChoices, loadCharacterSpec, loadGuides, REFRESH_PAUSE_MS, refreshGuide, saveBisChoice, saveCharacterSpec } from "./store";
 import { weightsOf } from "./weights";
 
 // Élodie Brisefer : mage de niveau 25 (Alliance) qui porte le Mantelet rose (5274) ; Bjørn Ångström,
@@ -49,7 +50,7 @@ const LISTS = JSON.stringify({
         t1: { gear: { head: [{ id: 99002 }, { id: 1191, delta: -2 }], shoulder: [{ id: 5274 }] }, enchants: {} },
       },
       gearData: [
-        { id: 99002, name: "Hat of the List", rarity: "epic", icon: "inv_helmet_02", source: "Kathris the Haunted", source_type: "Hyjal Summit" },
+        { id: 99002, name: "Hat of the List", ilvl: 76, rarity: "epic", icon: "inv_helmet_02", source: "Kathris the Haunted", source_type: "Hyjal Summit" },
         { id: 1191, name: "Bag Hat", source: "World drop" },
         { id: 5274, name: "Rose Mantle", source: "Tailoring", source_type: "Crafted" },
       ],
@@ -180,12 +181,74 @@ describe("BiS de la fiche d'un personnage", () => {
     assert.equal(view.guide, null);
     assert.equal(view.items["5274"].name, "Mantelet rose", "nom français relevé par l'addon");
     assert.deepEqual([view.items["99002"].name, view.items["99002"].quality, view.items["99002"].icon], ["Hat of the List", 4, "inv_helmet_02"]);
-    const plan = planList({ ...view, lists: state.view.lists.data, list: pickList(state.view.lists.data, null), specs: new Map(), now: NOW });
+    const plan = planList({ ...view, choices: {}, lists: state.view.lists.data, list: pickList(state.view.lists.data, null), specs: new Map(), now: NOW });
     assert.deepEqual(plan.rows.map((row) => [row.label, row.pick?.itemId, row.pick?.status.kind, row.owned?.itemId ?? null]), [
       ["Tête", 99002, "missing", 1191],
       ["Épaules", 5274, "equipped", null],
     ]);
     assert.deepEqual(plan.groups.map((group) => group.place.label), ["Sommet d'Hyjal"]);
+    assert.deepEqual([view.levels["99002"], view.levels["1191"]], [76, 20], "wowtbc.gg donne le niveau que la table du jeu n'a pas");
+    assert.ok(view.levels["5274"] > 0, "niveau d'un objet porté, relevé par l'addon");
+  });
+
+  test("listes gardées sans niveau d'objet : relues même récentes", async () => {
+    const { db } = database;
+    const { fetchImpl, calls } = fakeWowhead({ [listDataUrl(FIRE_MAGE)]: LISTS });
+    await ensureLists(db, FIRE_MAGE, { now: NOW, fetch: fetchImpl });
+    await ensureLists(db, FIRE_MAGE, { now: NOW, fetch: fetchImpl });
+    assert.equal(calls.length, 1);
+    await db.update(t.wowheadGuides).set({ data: sql`${t.wowheadGuides.data} - 'levels'` });
+    await ensureLists(db, FIRE_MAGE, { now: NOW, fetch: fetchImpl });
+    assert.equal(calls.length, 2);
+  });
+
+  test("choix d'un personnage : gardés par liste, un anneau à une seule place, effacés avec lui", async () => {
+    const { db } = database;
+    const { id } = await createAgentToken(db, "PC de test");
+    await processSync(db, BASE, { tokenId: id, requestId: "test", now: new Date("2026-10-04T14:00:00Z") });
+    const [mage] = await db.select({ id: t.characters.id }).from(t.characters).where(eq(t.characters.name, "Élodie Brisefer"));
+    const at = (slot: string, list = "t1", spec = "mage/fire") => ({ characterId: mage.id, spec, list, slot });
+    await saveBisChoice(db, at("head"), { itemId: 1191 }, NOW);
+    await saveBisChoice(db, at("head"), { enchantId: 22844 }, NOW);
+    await saveBisChoice(db, at("head", "pre-raid"), { itemId: 5 }, NOW);
+    await saveBisChoice(db, at("head", "t1", "mage/frost"), { itemId: 6 }, NOW);
+    await saveBisChoice(db, at("finger 1"), { itemId: 30 }, NOW);
+    await saveBisChoice(db, at("finger 1"), { enchantId: 7 }, NOW);
+    await saveBisChoice(db, at("finger 2"), { itemId: 30 }, NOW);
+    assert.deepEqual(await loadBisChoices(db, mage.id, "mage/fire"), {
+      "pre-raid": { head: { itemId: 5, enchantId: null } },
+      t1: { head: { itemId: 1191, enchantId: 22844 }, "finger 1": { itemId: null, enchantId: 7 }, "finger 2": { itemId: 30, enchantId: null } },
+    });
+    // Revenir au conseil : l'autre choix de la place reste, une ligne vide s'en va.
+    await saveBisChoice(db, at("head"), { itemId: null }, NOW);
+    await saveBisChoice(db, at("finger 2"), { itemId: null }, NOW);
+    assert.deepEqual((await loadBisChoices(db, mage.id, "mage/fire")).t1, { head: { itemId: null, enchantId: 22844 }, "finger 1": { itemId: null, enchantId: 7 } });
+    await clearBisChoices(db, { characterId: mage.id, spec: "mage/fire", list: "t1" });
+    assert.deepEqual(Object.keys(await loadBisChoices(db, mage.id, "mage/fire")), ["pre-raid"]);
+    await db.delete(t.characters).where(eq(t.characters.id, mage.id));
+    assert.equal(await countRows(db, t.characterBisChoices), 0);
+  });
+
+  test("prix des composants : la maison de la faction, un composant jamais vu reste sans prix", async () => {
+    const { db } = database;
+    const houses = await db
+      .insert(t.naowhHouses)
+      .values([
+        { flavor: "_forever_", houseKey: "r-Horde", realm: "R", side: "Horde" },
+        { flavor: "_forever_", houseKey: "r-Alliance", realm: "R", side: "Alliance" },
+      ])
+      .returning({ id: t.naowhHouses.id });
+    await db.insert(t.naowhPrices).values([
+      { houseId: houses[0].id, itemId: 14344, lowCopper: 90_000, medianCopper: 100_000, medianAt: NOW },
+      { houseId: houses[1].id, itemId: 14344, lowCopper: 20_000, medianCopper: 30_000, medianAt: NOW },
+      { houseId: houses[1].id, itemId: 1, lowCopper: 5, medianCopper: 5, medianAt: NOW },
+    ]);
+    const { reagents, market } = await loadEnchantPrices(db, "Alliance", NOW);
+    assert.equal(market, "R · Alliance");
+    assert.deepEqual([reagents["14344"].unit, reagents["14344"].basis, reagents["14344"].name], [30_000, "naowh", "Grand éclat brillant"]);
+    assert.equal(reagents["16204"].unit, null);
+    assert.equal(reagents["1"], undefined, "seulement les composants d'enchantement");
+    assert.equal((await loadEnchantPrices(db, "Horde", NOW)).reagents["14344"].unit, 100_000);
   });
 
   test("sans choix enregistré : spécialisation supposée, jamais retenue ; le choix l'emporte", async () => {

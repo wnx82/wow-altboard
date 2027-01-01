@@ -35,8 +35,8 @@ export type BisRow = {
   picks: BisEntry[];
   /** Quand un meilleur objet est à obtenir (ou lié à un autre) : les mieux classés que le personnage a déjà (porté, gardé ou transférable). */
   owned: BisEntry[];
-  /** Les autres lignes retenues, dans l'ordre du guide. */
-  others: BisEntry[];
+  /** Toutes les lignes retenues, dans l'ordre du guide, les meilleures comprises. */
+  options: BisEntry[];
   /** Butin d'Onyxia que la classe peut porter à cet emplacement, absent du guide : à comparer, non classé. */
   loot: BisEntry[];
   /** Lignes écartées par le filtre de contenu. */
@@ -67,7 +67,8 @@ export function baseItemId(itemKey: string): number | null {
 }
 
 const PLACE_RANK: Readonly<Record<string, number>> = { bags: 0, bank: 1, mail: 2, auctions: 3 };
-const STATUS_RANK: Readonly<Record<BisStatus["kind"], number>> = { equipped: 0, held: 1, transfer: 2, bound: 3, missing: 4 };
+/** Du plus proche au plus lointain : porté, gardé, chez un autre, lié à un autre, à obtenir. */
+export const STATUS_RANK: Readonly<Record<BisStatus["kind"], number>> = { equipped: 0, held: 1, transfer: 2, bound: 3, missing: 4 };
 export const isOwned = (status: BisStatus) => status.kind === "equipped" || status.kind === "held" || status.kind === "transfer";
 
 const allowed = (content: BisOption["content"], filter: ContentFilter) => content === null || filter === "tous" || (filter === "onyxia" && content === "onyxia");
@@ -152,7 +153,6 @@ export function planBis(input: BisInput): BisPlan {
     // Un BiS déjà gardé ou transférable n'appelle pas de solution d'attente.
     const missingPicks = picks.filter((pick) => !isOwned(pick.status)).length;
     const owned = kept.slice(picks.length).filter((entry) => isOwned(entry.status)).slice(0, missingPicks);
-    const others = kept.slice(picks.length).filter((entry) => !owned.includes(entry));
 
     const listed = new Set(section.options.flatMap((option) => option.variants.map((variant) => variant.itemId)));
     const loot =
@@ -168,7 +168,7 @@ export function planBis(input: BisInput): BisPlan {
           });
 
     for (const pick of picks) countStatus(counts, pick.status);
-    return { section, picks, owned, others, loot, hidden };
+    return { section, picks, owned, options: kept, loot, hidden };
   });
   return { rows, counts };
 }

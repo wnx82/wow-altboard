@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { GearSlotId } from "@/lib/wow/bis/guide";
 import { firstToDo, layoutSheet, ringArcs, sheetCounts, type SheetColumn, type SheetCount, type SheetState, STATE_LABELS } from "@/lib/wow/bis/sheet";
-import type { BisContext } from "./bis-parts";
+import { type BisContext, ItemLevel, levelOf } from "./bis-parts";
 import { ItemIcon, TOOLTIP_ID } from "./item-slots";
 
 // Un set BiS sur la fiche d'équipement du jeu : une case par emplacement avec son état, l'avancement et
@@ -18,7 +18,15 @@ export type SheetCell = {
   item: { itemKey: string; name: string; quality: number | null; icon: string | null } | null;
   /** Une ligne sous le nom : provenance, gain, détenteur… Sans objet, elle dit pourquoi. */
   note?: React.ReactNode;
+  /** Enchantement retenu pour la pièce, en une ligne. */
+  enchant?: string;
+  /** Pièce choisie par l'utilisateur à la place du conseil. */
+  chosen?: boolean;
 };
+
+/** Mots de chaque état ; une vue peut les remplacer, et ne montrer que ceux qui la concernent. */
+export type SheetWords = { states: Partial<Record<SheetState, string>>; legend: Partial<Record<SheetCount["state"], string>> };
+const WORDS: SheetWords = { states: STATE_LABELS, legend: { worn: "Portées", held: "À équiper", transfer: "À recevoir d'un autre", missing: "À obtenir" } };
 
 const COLUMNS: readonly { column: SheetColumn; label: string }[] = [
   { column: "left", label: "Armure, côté gauche" },
@@ -36,6 +44,7 @@ export function BisSheet({
   controls,
   cells,
   facts,
+  words = WORDS,
   context,
   detail,
 }: {
@@ -44,13 +53,16 @@ export function BisSheet({
   controls?: React.ReactNode;
   cells: SheetCell[];
   facts?: React.ReactNode;
+  words?: SheetWords;
   context: BisContext;
   detail: (cellId: string, scope: string) => React.ReactNode;
 }) {
   const [picked, setPicked] = useState<{ id: string; open: boolean } | null>(null);
+  // La case d'arrivée est retenue : choisir un autre objet change son état, et ne doit pas ouvrir une autre case.
+  const [arrival] = useState(() => firstToDo(cells)?.id);
   // Une case choisie qui n'existe plus (autre liste, autre contenu) rend la main au choix d'arrivée.
   const chosen = cells.find((cell) => cell.id === picked?.id) ?? null;
-  const current = chosen ?? firstToDo(cells);
+  const current = chosen ?? cells.find((cell) => cell.id === arrival) ?? firstToDo(cells);
   const columns = layoutSheet(cells);
 
   return (
@@ -64,7 +76,7 @@ export function BisSheet({
       </header>
       <div className="bis-doll">
         <div className="bis-center">
-          <Progress counts={sheetCounts(cells)} />
+          <Progress counts={sheetCounts(cells)} legend={words.legend} />
           {facts}
           {current && (
             <div className="bis-detail max-lg:hidden" role="group" aria-label={`Détail : ${current.label}`}>
@@ -80,6 +92,7 @@ export function BisSheet({
                 <li key={cell.id}>
                   <Slot
                     cell={cell}
+                    stateLabel={words.states[cell.state] ?? STATE_LABELS[cell.state]}
                     current={current?.id === cell.id}
                     open={open}
                     context={context}
@@ -104,7 +117,7 @@ export function BisSheet({
 }
 
 /** Une case : icône au liseré de qualité, état, nom et provenance. Le survol montre la bulle, un clic choisit la case. */
-function Slot({ cell, current, open, context, onPick }: { cell: SheetCell; current: boolean; open: boolean; context: BisContext; onPick: () => void }) {
+function Slot({ cell, stateLabel, current, open, context, onPick }: { cell: SheetCell; stateLabel: string; current: boolean; open: boolean; context: BisContext; onPick: () => void }) {
   const { item } = cell;
   const slotId = `case:${cell.id}`;
   const events = item ? context.events(slotId, item.itemKey) : undefined;
@@ -129,20 +142,33 @@ function Slot({ cell, current, open, context, onPick }: { cell: SheetCell; curre
       )}
       <span className="bis-slot-text">
         <span className="bis-slot-label">
-          {cell.label}
-          <span className="bis-state">{STATE_LABELS[cell.state]}</span>
+          <span>
+            {cell.label}
+            {item && (
+              <>
+                {" · "}
+                <ItemLevel level={levelOf(item.itemKey, context)} />
+              </>
+            )}
+            {cell.chosen && (
+              <span className="bis-star" title="Votre choix">
+                {" "}
+                ★<span className="sr-only"> votre choix</span>
+              </span>
+            )}
+          </span>
+          <span className="bis-state">{stateLabel}</span>
         </span>
         {item && <span className="bis-slot-name quality-text">{item.name}</span>}
         {cell.note && <span className="bis-slot-note">{cell.note}</span>}
+        {cell.enchant && <span className="bis-slot-note text-ok">{cell.enchant}</span>}
       </span>
     </button>
   );
 }
 
-const LEGEND: Readonly<Record<SheetCount["state"], string>> = { worn: "Portées", held: "À équiper", transfer: "À recevoir d'un autre", missing: "À obtenir" };
-
 /** Anneau d'avancement et sa légende chiffrée. L'anneau double la légende : il est décoratif. */
-function Progress({ counts }: { counts: SheetCount[] }) {
+function Progress({ counts, legend }: { counts: SheetCount[]; legend: SheetWords["legend"] }) {
   const total = counts.reduce((sum, { count }) => sum + count, 0);
   const worn = counts.find(({ state }) => state === "worn")?.count ?? 0;
   return (
@@ -160,12 +186,15 @@ function Progress({ counts }: { counts: SheetCount[] }) {
         </p>
       </div>
       <ul className="bis-legend">
-        {counts.map(({ state, count }) => (
-          <li key={state} data-state={state} data-none={count === 0 || undefined}>
-            <span>{LEGEND[state]}</span>
-            <strong>{count}</strong>
-          </li>
-        ))}
+        {counts.map(
+          ({ state, count }) =>
+            legend[state] && (
+              <li key={state} data-state={state} data-none={count === 0 || undefined}>
+                <span>{legend[state]}</span>
+                <strong>{count}</strong>
+              </li>
+            ),
+        )}
       </ul>
     </div>
   );
@@ -188,7 +217,10 @@ export function DetailItem({ item, slotId, context, children }: { item: NonNulla
         >
           {item.name}
         </button>
-        {children && <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted">{children}</div>}
+        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted">
+          <ItemLevel level={levelOf(item.itemKey, context)} />
+          {children}
+        </div>
       </div>
     </div>
   );

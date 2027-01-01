@@ -3,33 +3,35 @@
 import Link from "next/link";
 import { unstable_rethrow, useSearchParams } from "next/navigation";
 import { startTransition, useActionState, useEffect, useMemo, useRef, useState } from "react";
-import { slotLabel } from "@/lib/dashboard/gear-planner";
 import type { BisFormState } from "@/lib/wow/bis/actions";
 import type { BisLink, GearSlotId } from "@/lib/wow/bis/guide";
-import { pickList } from "@/lib/wow/bis/list-plan";
-import type { BisItem, CharacterBisView, ReservePick } from "@/lib/wow/bis/load";
+import type { BisItem, CharacterBisView } from "@/lib/wow/bis/load";
 import { type BisEntry, type BisRow, CONTENT_FILTERS, type ContentFilter, DEFAULT_CONTENT, planBis, readContent } from "@/lib/wow/bis/plan";
 import { OWNED_MODES, type OwnedBuild, type OwnedItem, type OwnedMode, type OwnedPick, planOwned, topStats } from "@/lib/wow/bis/owned";
 import { type SheetState, sheetState } from "@/lib/wow/bis/sheet";
+import { DEFAULT_SORT, type OptionSort, readSort, sortOptions } from "@/lib/wow/bis/sort";
 import { type BisSpec, ROLE_LABELS } from "@/lib/wow/bis/specs";
 import { weightsOf } from "@/lib/wow/bis/weights";
 import { formatRelative } from "@/lib/wow/format";
 import { BisListsView } from "./bis-lists";
-import { Enchantments, WornEnchant } from "./bis-enchants";
-import { type BisContext, HolderText, StatusBadge, Worn } from "./bis-parts";
+import { Enchantments, pricesNote, WornEnchant } from "./bis-enchants";
+import { type BisContext, gearOf, HolderText, ItemLevel, LevelFacts, levelOf, OptionsHead, PAIR_LABELS, placeLabel, recommendedEnchant, Reserve, StatusBadge, Worn } from "./bis-parts";
 import { BisSheet, DetailBlock, DetailItem, type SheetCell } from "./bis-sheet";
+import { WornGear } from "./bis-worn";
 import { GameTooltip, ItemDetails, ItemThumb, TOOLTIP_ID, useItemTip } from "./item-slots";
 
 type RequestAction = (previous: BisFormState, formData: FormData) => Promise<BisFormState>;
 
 const PARAM = "bis";
 const VIEW_PARAM = "vue";
+const SORT_PARAM = "tri";
 
-/** Vue de l'onglet : les listes BiS et pré-BiS, le guide Wowhead, ou le meilleur de vos objets (caractéristiques ou résistance au feu). */
-type BisView = "listes" | "guide" | OwnedMode;
+/** Vue de l'onglet : les listes BiS et pré-BiS, l'équipement porté, le guide Wowhead, ou le meilleur de vos objets (caractéristiques ou résistance au feu). */
+type BisView = "listes" | "porte" | "guide" | OwnedMode;
 const DEFAULT_VIEW: BisView = "listes";
 const VIEWS: readonly { value: BisView; label: string; hint: string }[] = [
   { value: "listes", label: "BiS et pré-BiS", hint: "Les listes de wowtbc.gg : BiS du palier de raid et pré-BiS, avec le boss ou la source de chaque objet" },
+  { value: "porte", label: "Équipement porté", hint: "Ce que porte le personnage, son niveau d'objet, et les enchantements possibles pour chaque pièce avec leur prix" },
   { value: "guide", label: "Guide Wowhead", hint: "Le classement du guide Wowhead, comparé à ce que vous possédez" },
   ...OWNED_MODES,
 ];
@@ -132,6 +134,7 @@ export function CharacterBis({
   const searchParams = useSearchParams();
   const [content, setContent] = useState<ContentFilter>(() => readContent(searchParams.get(PARAM)));
   const [shown, setShown] = useState<BisView>(() => readView(searchParams.get(VIEW_PARAM)));
+  const [sort, setSort] = useState<OptionSort>(() => readSort(searchParams.get(SORT_PARAM)));
   const { tip, events, close } = useItemTip();
 
   // replaceState : un réglage ne crée pas d'étape dans l'historique.
@@ -141,11 +144,13 @@ export function CharacterBis({
     else params.set(PARAM, content);
     if (shown === DEFAULT_VIEW) params.delete(VIEW_PARAM);
     else params.set(VIEW_PARAM, shown);
+    if (sort === DEFAULT_SORT) params.delete(SORT_PARAM);
+    else params.set(SORT_PARAM, sort);
     const search = params.toString() === "" ? "" : `?${params}`;
     if (search !== window.location.search) window.history.replaceState(null, "", `${window.location.pathname}${search}${window.location.hash}`);
-  }, [content, shown]);
+  }, [content, shown, sort]);
 
-  const context: BisContext = { view, tip, events, close };
+  const context: BisContext = { view, tip, events, close, sort, onSort: setSort };
   const ownedByKey = useMemo(() => new Map(view.owned.items.map((item) => [item.itemKey, item])), [view.owned.items]);
   const tipOwned = tip ? ownedByKey.get(tip.itemKey) : undefined;
   const tipItem: BisItem | undefined = tip ? (view.items[tip.itemKey] ?? (tipOwned && { name: tipOwned.name, quality: tipOwned.quality, icon: tipOwned.icon, gear: tipOwned.spec })) : undefined;
@@ -176,12 +181,22 @@ export function CharacterBis({
 
       {shown === "listes" ? (
         view.lists ? (
-          <BisListsView lists={view.lists} context={context} now={now} />
+          <>
+            {/* Listes lues par une version plus ancienne du site, sans niveau d'objet : elles se relisent seules, une fois. */}
+            {!view.lists.data.levels && (
+              <MissingSource key={`niveaux:${view.spec.key}`} action={action} view={view} source="listes">
+                Le site relit les listes de wowtbc.gg pour connaître le niveau de chaque objet, quelques secondes.
+              </MissingSource>
+            )}
+            <BisListsView lists={view.lists} context={context} now={now} />
+          </>
         ) : (
           <MissingSource key={`listes:${view.spec.key}`} action={action} view={view} source="listes">
             Première ouverture du BiS {view.spec.label} : le site lit les listes BiS et pré-BiS de wowtbc.gg, quelques secondes.
           </MissingSource>
         )
+      ) : shown === "porte" ? (
+        <WornGear context={context} />
       ) : shown === "guide" ? (
         view.guide ? (
           <GuideBis
@@ -307,6 +322,7 @@ function GuideBis({
           </div>
         }
         cells={cells}
+        facts={<LevelFacts cells={cells} context={context} />}
         context={context}
         detail={(id, scope) => {
           const row = rows.get(id);
@@ -322,18 +338,11 @@ function GuideBis({
         </Link>{" "}
         (niveau d&apos;objet, sans les caractéristiques).
         {!guideHasOnyxia && content !== "sans-raid" && " Ce guide ne classe encore aucun objet d'Onyxia : le butin du repaire est listé à part sous chaque emplacement, à comparer."}
-        {hidden > 0 && ` ${hidden} objet${hidden > 1 ? "s" : ""} de raid masqué${hidden > 1 ? "s" : ""} par le choix du contenu.`}
+        {hidden > 0 && ` ${hidden} objet${hidden > 1 ? "s" : ""} de raid masqué${hidden > 1 ? "s" : ""} par le choix du contenu.`} {pricesNote(context)}
       </p>
     </>
   );
 }
-
-/** Enchantement que la liste la plus avancée conseille à un emplacement ; null sans liste lue ou sans conseil. */
-const recommendedEnchant = ({ view }: BisContext, slot: GearSlotId): number | null =>
-  (view.lists && pickList(view.lists.data, null).slots.find((candidate) => candidate.slot === slot)?.enchant) ?? null;
-
-/** Libellé d'une place quand un emplacement en a deux. */
-const PAIR_LABELS: Partial<Record<GearSlotId, string>> = { doigts: "Anneau", bijoux: "Bijou" };
 
 function itemOf(itemId: number, { view }: BisContext): NonNullable<SheetCell["item"]> {
   const itemKey = String(itemId);
@@ -345,7 +354,7 @@ function itemOf(itemId: number, { view }: BisContext): NonNullable<SheetCell["it
 function GuideDetail({ row, index, scope, context }: { row: BisRow; index: number; scope: string; context: BisContext }) {
   const { section } = row;
   const pick = row.picks[index];
-  const extra = row.others.length + row.loot.length;
+  const options = sortOptions(row.options, context.sort, { level: (entry) => levelOf(entry.itemId, context), place: ({ option, raid }) => `${raid ?? ""} ${option?.source ?? ""}` });
   const slotId = `guide:${scope}:${section.id}`;
   return (
     <>
@@ -377,25 +386,29 @@ function GuideDetail({ row, index, scope, context }: { row: BisRow; index: numbe
           </DetailBlock>
         )}
       </div>
-      <Enchantments slot={section.slot} gears={row.picks.map((entry) => context.view.items[String(entry.itemId)]?.gear)} recommended={recommendedEnchant(context, section.slot)} context={context} />
-      {extra > 0 && (
-        <details className="gear-others">
-          <summary>
-            {row.others.length > 0 && `${row.others.length} autre${row.others.length > 1 ? "s" : ""} choix du guide`}
-            {row.others.length > 0 && row.loot.length > 0 && " · "}
-            {row.loot.length > 0 && `${row.loot.length} du butin d'Onyxia`}
-          </summary>
-          <div className="mt-2 space-y-2">
-            {row.others.map((entry, position) => (
-              <EntryLine key={`${entry.itemId}-${position}`} entry={entry} slotId={`${slotId}:autre:${position}`} context={context} />
+      {options.length > 0 && (
+        <div className="bis-options">
+          <OptionsHead count={options.length} context={context} />
+          <ul className="bis-option-list">
+            {options.map((entry) => (
+              <li key={entry.itemId} className="bis-option" data-picked={row.picks.includes(entry) || undefined}>
+                <EntryLine entry={entry} slotId={`${slotId}:option:${entry.itemId}`} context={context} />
+              </li>
             ))}
-            {row.loot.length > 0 && <p className="eyebrow pt-1">Butin d&apos;Onyxia, non classé par le guide</p>}
+          </ul>
+        </div>
+      )}
+      {row.loot.length > 0 && (
+        <details className="gear-others">
+          <summary>{row.loot.length} du butin d&apos;Onyxia, non classé par le guide</summary>
+          <div className="mt-2 space-y-2">
             {row.loot.map((entry, position) => (
               <EntryLine key={`${entry.itemId}-${position}`} entry={entry} slotId={`${slotId}:butin:${position}`} context={context} />
             ))}
           </div>
         </details>
       )}
+      {pick && <Enchantments slot={section.slot} gear={gearOf(String(pick.itemId), context)} recommended={recommendedEnchant(context, section.slot)} context={context} />}
     </>
   );
 }
@@ -453,35 +466,12 @@ function EntryLine({ entry, slotId, context }: { entry: BisEntry; slotId: string
           >
             {item.name}
           </button>
+          <ItemLevel level={levelOf(entry.itemId, context)} />
           <EntryBadges entry={entry} context={context} />
         </p>
         <EntrySource entry={entry} />
       </div>
     </div>
-  );
-}
-
-function Reserve({ picks, context }: { picks: ReservePick[]; context: BisContext }) {
-  if (picks.length === 0) return <span className="text-faint">rien en réserve</span>;
-  return (
-    <ul className="space-y-1.5">
-      {picks.map((pick, index) => (
-        <li key={`${pick.itemKey}-${index}`}>
-          <span className="quality-text" data-quality={pick.quality ?? undefined}>
-            {pick.name ?? `objet n° ${pick.itemKey}`}
-          </span>
-          <span className="text-faint"> ({pick.gear.itemLevel ?? "?"})</span>
-          {pick.delta !== null && (
-            <span className="gear-delta ml-1.5" data-tone={pick.delta > 0 ? "up" : pick.delta < 0 ? "down" : "same"}>
-              {pick.delta > 0 ? `+${pick.delta}` : pick.delta === 0 ? "=" : pick.delta}
-            </span>
-          )}
-          <span className="block text-faint">
-            <HolderText holding={pick.holding} context={context} />
-          </span>
-        </li>
-      ))}
-    </ul>
   );
 }
 
@@ -545,7 +535,7 @@ function OwnedBis({ mode, context, statsAction }: { mode: OwnedMode; context: Bi
         subtitle={fire ? "Le plus de résistance au feu possible avec ce que possèdent vos personnages." : "Le meilleur équipement possible avec ce que possèdent vos personnages."}
         cells={cells}
         facts={
-          <dl className="bis-facts">
+          <LevelFacts cells={cells} context={context}>
             <div className="gear-stat">
               <dt className="text-[0.7rem] text-muted">{fire ? "Résistance au feu" : `Valeur ${view.spec.label}`}</dt>
               <dd>
@@ -554,7 +544,7 @@ function OwnedBis({ mode, context, statsAction }: { mode: OwnedMode; context: Bi
               </dd>
             </div>
             <div className="gear-stat">
-              <dt className="text-[0.7rem] text-muted">Porté aujourd&apos;hui</dt>
+              <dt className="text-[0.7rem] text-muted">{fire ? "Résistance portée" : "Valeur portée"}</dt>
               <dd title={fire ? "Objets seuls, sans buff ni talent" : undefined}>
                 <strong>{integer.format(fire ? plan.worn.fireRes : plan.worn.total)}</strong>
               </dd>
@@ -565,7 +555,7 @@ function OwnedBis({ mode, context, statsAction }: { mode: OwnedMode; context: Bi
                 <strong>{activeBonuses}</strong> actif{activeBonuses > 1 ? "s" : ""}
               </dd>
             </div>
-          </dl>
+          </LevelFacts>
         }
         context={context}
         detail={(id, scope) => {
@@ -612,14 +602,11 @@ function OwnedBis({ mode, context, statsAction }: { mode: OwnedMode; context: Bi
         {fire
           ? "Le plus de résistance au feu emplacement par emplacement, bonus d'ensemble compris (« +8 à toutes les résistances »), puis la valeur pour la spécialisation à égalité. Sans les buffs, la race ni les talents ; un emplacement sans objet de résistance garde le meilleur objet pour la spécialisation."
           : `Valeur : les caractéristiques lues dans les bulles Wowhead, pondérées pour ${view.spec.label} (poids approchés de la communauté), bonus d'ensemble compris. Les effets déclenchés et « Utilise : » ne comptent pas (✱). Ni plafond de toucher ni enchantements : le classement oriente, il ne remplace pas une simulation.`}{" "}
-        Objets de tous vos personnages, banques de guilde comprises ; un objet lié à un autre personnage est écarté.
+        Objets de tous vos personnages, banques de guilde comprises ; un objet lié à un autre personnage est écarté. {pricesNote(context)}
       </p>
     </>
   );
 }
-
-const placeLabel = (place: OwnedPick["place"], classToken: string) =>
-  place.slot.count > 1 ? `${PAIR_LABELS[place.slot.id as GearSlotId] ?? place.slot.label} ${place.index + 1}` : slotLabel(place.slot, classToken);
 
 /** Un objet porté à l'autre place (anneau, bijou) est à équiper à celle-ci. */
 function ownedState(item: OwnedItem | null, moved: boolean, characterId: number): SheetState {
@@ -713,7 +700,7 @@ function OwnedDetail({ pick, worn, moved, mode, scope, context }: { pick: OwnedP
           {fallback && !worn?.item && <span className="block text-faint">sans caractéristiques</span>}
         </DetailBlock>
       </div>
-      {item && <Enchantments slot={slot} gears={[item.spec]} recommended={fire ? null : recommendedEnchant(context, slot)} fire={fire} context={context} />}
+      {item && <Enchantments slot={slot} gear={item.spec} recommended={fire ? null : recommendedEnchant(context, slot)} fire={fire} context={context} />}
     </>
   );
 }

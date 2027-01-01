@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { GearSpec } from "../gear";
-import { enchantChoices, enchantScore, enchantTarget, findEnchant, isEnchantable, statsText, wornEnchant } from "./enchants";
+import { enchantChoices, enchantScore, enchantTarget, findEnchant, isEnchantable, pickEnchant, statsText, wornEnchant } from "./enchants";
 import { ENCHANTS } from "./enchants-data";
 import { BIS_SPECS } from "./specs";
 import { weightsOf } from "./weights";
@@ -131,4 +131,13 @@ describe("effets et catalogue", () => {
     assert.equal(findEnchant(null), null);
     assert.equal(findEnchant(1), null);
   });
+});
+
+test("enchantement retenu : le choix s'il va sur l'objet, sinon le conseil", () => {
+  const staff = choices("priest/shadow", "arme", STAFF, { recommended: 1219580 });
+  assert.equal(pickEnchant(staff, null)?.id, 1219580);
+  assert.equal(pickEnchant(staff, 22749)?.id, 22749, "même un rang inférieur, moins cher");
+  assert.equal(pickEnchant(staff, 22844)?.id, 1219580, "un arcanum ne va pas sur une arme");
+  assert.equal(pickEnchant(choices("priest/shadow", "arme", STAFF), null), null);
+  assert.equal(pickEnchant(null, 22749), null);
 });

@@ -7,13 +7,15 @@ import type { Holding } from "@/lib/dashboard/inventory-view";
 import { loadItemNames } from "@/lib/economy/item-names";
 import { type GearSpec, isGear } from "../gear";
 import { loadItemSpecs } from "../item-specs";
+import { describeError } from "@/lib/errors";
+import { type EnchantPrices, loadEnchantPrices } from "./enchant-prices";
 import { guessSpec } from "./guess";
 import type { BisGuide, GearSlotId, RaidLoot } from "./guide";
 import type { BisLists } from "./lists";
 import { loadOwned, type OwnedData } from "./owned-load";
 import { baseItemId } from "./plan";
 import { type BisSpec, findSpec, guideUrl, listKey, listPageUrl, ONYXIA_LOOT_KEY, specsForClass } from "./specs";
-import { isBisGuide, isBisLists, isRaidLoot, loadCharacterSpec, loadGuides } from "./store";
+import { type BisChoices, isBisGuide, isBisLists, isRaidLoot, loadBisChoices, loadCharacterSpec, loadGuides } from "./store";
 
 // Données de l'onglet BiS d'un personnage. Le calcul (planBis) se fait dans le
 // navigateur, pour changer de contenu sans recharger : seuls les objets que les listes, le guide et le
@@ -44,6 +46,12 @@ export type CharacterBisView = {
   guess: { clue: string | null } | null;
   /** Listes BiS et pré-BiS de wowtbc.gg ; null tant qu'elles n'ont pas été lues. */
   lists: { url: string; fetchedAt: string; data: BisLists } | null;
+  /** Objets et enchantements que l'utilisateur a choisis, par liste puis par emplacement. */
+  choices: BisChoices;
+  /** Prix des composants d'enchantement ; null quand les relevés n'ont pas pu être lus. */
+  prices: EnchantPrices | null;
+  /** Niveau d'objet des objets cités, portés et possédés, sous leur identifiant ; un niveau inconnu est absent. */
+  levels: Record<string, number>;
   /** Guide de Wowhead ; null s'il n'existe pas pour cette spécialisation ou n'a pas été lu. */
   guide: { title: string | null; url: string; modifiedAt: string | null; fetchedAt: string; data: BisGuide } | null;
   loot: RaidLoot | null;
@@ -95,7 +103,15 @@ export async function loadCharacterBis(
   const guess = chosenSpec?.classToken === character.class ? null : await guessCharacterSpec(db, character, planner.equipment[String(character.id)]);
   const spec = guess?.spec ?? chosenSpec;
   if (!spec) return { state: "unsupported" };
-  const guides = await loadGuides(db, [spec.key, listKey(spec), ONYXIA_LOOT_KEY]);
+  const [guides, choices, prices] = await Promise.all([
+    loadGuides(db, [spec.key, listKey(spec), ONYXIA_LOOT_KEY]),
+    loadBisChoices(db, character.id, spec.key),
+    // Les prix sont un complément : sans eux, le BiS et ses enchantements restent lisibles.
+    loadEnchantPrices(db, character.faction, now).catch((error: unknown) => {
+      console.error(JSON.stringify({ event: "bis.prices.failed", characterId: character.id, error: describeError(error) }));
+      return null;
+    }),
+  ]);
   const guideRow = guides.get(spec.key);
   const guide = guideRow && isBisGuide(guideRow.data) ? guideRow.data : null;
   const listsRow = guides.get(listKey(spec));
@@ -136,7 +152,8 @@ export async function loadCharacterBis(
     }
   }
 
-  const keys = [...cited].map(String);
+  // L'équipement porté est décrit aussi : ses enchantements dépendent du type d'arme.
+  const keys = [...new Set([...cited, ...(planner.equipment[String(character.id)] ?? []).flatMap((item) => (item.itemId === null ? [] : [item.itemId]))])].map(String);
   const [names, itemSpecs] = await Promise.all([loadItemNames(db, keys), loadItemSpecs(db, keys)]);
   const specsById: Record<string, GearSpec> = {};
   const items: Record<string, BisItem> = {};
@@ -148,6 +165,16 @@ export async function loadCharacterBis(
     const fallback = guide?.items[key] ?? lists?.items[key] ?? loot?.items[key];
     items[key] = { name: own?.name ?? fallback?.name ?? null, quality: own?.quality ?? fallback?.quality ?? null, icon: own?.icon ?? fallback?.icon ?? null, ...(gear ? { gear } : {}) };
   }
+
+  // Niveau d'objet : la table du jeu, sinon le relevé de l'addon, sinon wowtbc.gg (butins que le jeu ne publie pas).
+  const levels: Record<string, number> = {};
+  const setLevel = (id: number | string | null, level: number | null | undefined) => {
+    if (id !== null && level !== null && level !== undefined) levels[String(id)] ??= level;
+  };
+  for (const [key, gear] of Object.entries(specsById)) setLevel(key, gear.itemLevel);
+  for (const item of owned.items) setLevel(baseItemId(item.itemKey), item.spec.itemLevel);
+  for (const item of planner.equipment[String(character.id)] ?? []) setLevel(item.itemId, item.itemLevel);
+  for (const key of [...keys, ...owned.items.map((item) => String(baseItemId(item.itemKey)))]) setLevel(key, lists?.levels?.[key]);
 
   const holderIds = new Set(holdings.flatMap((holding) => (holding.kind === "character" ? [holding.characterId] : [])));
   for (const picks of Object.values(reserve)) for (const pick of picks ?? []) if (pick.holding.kind === "character") holderIds.add(pick.holding.characterId);
@@ -162,7 +189,11 @@ export async function loadCharacterBis(
       character: { id: character.id, classToken: character.class, faction: character.faction },
       spec,
       guess: guess && { clue: guess.clue },
-      lists: lists && listsRow ? { url: listPageUrl(spec), fetchedAt: listsRow.fetchedAt.toISOString(), data: lists } : null,
+      // Le navigateur n'a pas besoin des niveaux de tous les objets du jeu : ceux de la fiche sont dans levels.
+      lists: lists && listsRow ? { url: listPageUrl(spec), fetchedAt: listsRow.fetchedAt.toISOString(), data: { ...lists, levels: lists.levels && {} } } : null,
+      choices,
+      prices,
+      levels,
       guide:
         guide && guideRow
           ? { title: guideRow.title, url: guideUrl(spec.key), modifiedAt: guideRow.modifiedAt?.toISOString() ?? null, fetchedAt: guideRow.fetchedAt.toISOString(), data: guide }

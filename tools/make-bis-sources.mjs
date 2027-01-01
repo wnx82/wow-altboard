@@ -3,7 +3,7 @@
 // - sources-data.ts : pour chaque boss que citent les listes BiS et pré-BiS de wowtbc.gg, son nom français
 //   et l'adresse de son portrait ;
 // - enchants-data.ts : tous les enchantements permanents, leur nom français, leurs emplacements, leur
-//   effet, leurs composants et leur source.
+//   effet, leurs composants (identifiants et quantités) et leur source.
 //
 //   node tools/make-bis-sources.mjs
 //
@@ -11,6 +11,8 @@
 // - listes de wowtbc.gg (WoW Forever), une par spécialisation : les noms à chercher ;
 // - guides de donjon et de raid de Wowhead pour WoW Forever : PNJ, modèle, captures des boss ;
 // - noms français : bulles de Wowhead (nether.wowhead.com, dataEnv 16 = WoW Forever, locale 2) ;
+// - identifiants des composants que Wowhead ne lie pas (métiers, quêtes des librams) : nom anglais cherché dans
+//   la table ItemSparse du jeu, publiée par wago.tools ;
 // - rendus de créature du CDN de Blizzard (render.worldofwarcraft.com), dont l'existence est vérifiée.
 // Aucune image n'est copiée : le fichier ne garde que des identifiants, et le site affiche les images
 // par l'optimiseur de Next.js. Aucune dépendance. À relancer quand un raid s'ajoute, puis relire le diff.
@@ -280,6 +282,60 @@ const LIBRAMS = {
   "Libram of Voracity": 11737,
 };
 
+// Quêtes qui échangent ces livres contre un arcanum : leurs exigences sont le prix de l'enchantement.
+const LIBRAM_QUESTS = {
+  "Libram of Focus": 7484,
+  "Libram of Protection": 7485,
+  "Libram of Rapidity": 7483,
+  "Libram of Constitution": 4481,
+  "Libram of Rumination": 4463,
+  "Libram of Tenacity": 4482,
+  "Libram of Resilience": 4483,
+  "Libram of Voracity": 4484,
+};
+const COPPER_PER_GOLD = 10_000;
+
+/** Lignes d'un CSV ; un champ entre guillemets peut contenir virgules et retours à la ligne. */
+function* csvRows(text) {
+  let row = [];
+  let field = "";
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+    if (quoted) {
+      if (char !== '"') field += char;
+      else if (text[i + 1] === '"') field += text[++i];
+      else quoted = false;
+    } else if (char === '"') quoted = true;
+    else if (char === ",") {
+      row.push(field);
+      field = "";
+    } else if (char === "\n") {
+      row.push(field.replace(/\r$/, ""));
+      yield row;
+      row = [];
+      field = "";
+    } else field += char;
+  }
+  if (field !== "" || row.length > 0) yield [...row, field];
+}
+
+/** Objets du jeu sous leur nom anglais, WoW Forever d'abord, Classic Era pour ceux que sa table ne nomme pas. */
+async function itemIds() {
+  const ids = new Map();
+  for (const product of ["wowf", "wow_classic_era"]) {
+    const { version } = await get(`https://wago.tools/api/builds/${product}/latest`, { json: true });
+    const rows = csvRows(await get(`https://wago.tools/db2/ItemSparse/csv?build=${version}&locale=enUS`));
+    const header = rows.next().value;
+    const [idColumn, nameColumn] = [header.indexOf("ID"), header.indexOf("Display_lang")];
+    if (idColumn === -1 || nameColumn === -1) throw new Error(`Table ItemSparse illisible (${version}).`);
+    const found = new Map();
+    for (const row of rows) if (row[nameColumn]) found.set(row[nameColumn], [...(found.get(row[nameColumn]) ?? []), Number(row[idColumn])]);
+    for (const [name, list] of found) if (!ids.has(name)) ids.set(name, list);
+  }
+  return ids;
+}
+
 const plainText = (html) =>
   html
     .replace(/<[^>]+>/g, "")
@@ -331,6 +387,38 @@ const librams = Object.fromEntries(
     return [name, french ?? name];
   }),
 );
+const idsByName = await itemIds();
+const itemId = (name) => {
+  const ids = idsByName.get(name) ?? [];
+  if (ids.length > 1) console.warn(`Plusieurs objets nommés « ${name} » : ${ids.join(", ")} (le premier est pris).`);
+  return ids[0] ?? null;
+};
+/** Noms français des composants, sous leur identifiant. */
+const reagentNames = new Map();
+/** Composants d'un texte « nom, quantité » en anglais ; un nom inconnu arrête tout : un prix faux serait pire qu'absent. */
+async function materialsOf(list, what) {
+  const materials = [];
+  for (const { name, count } of list) {
+    const id = itemId(name);
+    if (id === null) throw new Error(`Composant inconnu : ${name} (${what}).`);
+    if (!reagentNames.has(id)) reagentNames.set(id, (await frenchName("item", id)) ?? name);
+    materials.push([id, count]);
+  }
+  return materials;
+}
+/** Exigences des quêtes de librams : objets et or. */
+const quests = Object.fromEntries(
+  await pool(Object.entries(LIBRAM_QUESTS), async ([name, id]) => {
+    const quest = await get(`https://nether.wowhead.com/tooltip/quest/${id}?dataEnv=16&locale=0`, { json: true });
+    if (quest.name !== name) throw new Error(`La quête ${id} n'est pas « ${name} » mais « ${quest.name} ».`);
+    const lines = (quest.tooltip.split("Requirements:")[1] ?? "").split("<br />").map((line) => plainText(line).replace(/^- /, "")).filter((line) => line !== "");
+    const money = lines.find((line) => line.startsWith("Money:"));
+    const gold = money === undefined ? 0 : Number(/^Money:\s*(\d+)$/.exec(money)?.[1]);
+    if (Number.isNaN(gold)) throw new Error(`Or de la quête ${id} illisible : ${money}.`);
+    const list = lines.filter((line) => !line.startsWith("Money:")).map((line) => ({ name: line.replace(/ x \d+$/, ""), count: Number(/ x (\d+)$/.exec(line)?.[1] ?? 1) }));
+    return [name, { materials: await materialsOf(list, name), copper: gold * COPPER_PER_GOLD }];
+  }),
+);
 let untranslated = 0;
 const enchantRows = await pool(catalog, async (entry) => {
   const tooltip = (await get(`https://nether.wowhead.com/tooltip/spell/${entry.id}?dataEnv=16&locale=2`, { json: true, optional: true })) ?? {};
@@ -338,7 +426,12 @@ const enchantRows = await pool(catalog, async (entry) => {
   const french = typeof tooltip.name === "string" && !/^\[.*\]$/.test(tooltip.name.trim()) ? tooltip.name.trim() : "";
   if (french === "" || french === entry.name) untranslated++;
   const description = plainText([...html.matchAll(/<div class="q">([\s\S]*?)<\/div>/g)].at(-1)?.[1] ?? "");
-  const reagents = plainText(/Composants:<br \/><div class="indent q1">([\s\S]*?)<\/div>/.exec(html)?.[1] ?? "");
+  // « <a href="…/item=14344/…">Grand éclat brillant</a>&nbsp;(4) » : les liens donnent les identifiants.
+  const linked = [...(/Composants:<br \/><div class="indent q1">([\s\S]*?)<\/div>/.exec(html)?.[1] ?? "").matchAll(/item=(\d+)[^>]*>([^<]*)<\/a>(?:&nbsp;\((\d+)\))?/g)].map((match) => [Number(match[1]), Number(match[3] ?? 1), plainText(match[2])]);
+  const counts = (list) => list.toSorted((a, b) => a - b).join();
+  if (linked.length > 0 && entry.reagents && counts(linked.map(([, count]) => count)) !== counts(entry.reagents.map(({ count }) => count))) console.warn(`Composants à vérifier : ${entry.name} (${entry.id})`);
+  for (const [id, , name] of linked) reagentNames.set(id, name);
+  const materials = linked.length > 0 ? linked.map(([id, count]) => [id, count]) : (quests[entry.source]?.materials ?? (await materialsOf(entry.reagents ?? [], entry.name)));
   const stats = enchantStats(entry, description);
   const row = { effect: entry.effect, name: french || entry.name, slots: entry.slots };
   if (entry.weaponTypes) row.weapons = entry.weaponTypes;
@@ -346,7 +439,10 @@ const enchantRows = await pool(catalog, async (entry) => {
   // Les caractéristiques se traduisent dans le site ; la phrase du jeu ne sert qu'aux autres effets.
   else if (description !== "") row.text = description;
   else console.warn(`Sans effet lisible : ${entry.name} (${entry.id})`);
-  if (reagents !== "") row.reagents = reagents;
+  // Objet de métier (renfort, lunette, pointe) : il peut servir de composant à un autre.
+  if (linked.length === 0 && entry.reagents?.length > 0 && itemId(entry.name) !== null) row.item = itemId(entry.name);
+  if (materials.length > 0) row.materials = materials;
+  if (quests[entry.source]?.copper) row.copper = quests[entry.source].copper;
   row.source = librams[entry.source] ?? entry.source;
   row.place = entry.source_type;
   return [entry.id, row];
@@ -376,6 +472,11 @@ const enchantLines = [
   "/** Enchantements permanents de WoW Forever, sous l'identifiant de leur sort. */",
   "export const ENCHANTS: Readonly<Record<string, EnchantData>> = {",
   ...enchantRows.map(([id, row]) => `  ${id}: ${object(row)},`),
+  "};",
+  "",
+  "/** Nom français des composants, pour ceux que le site ne connaît pas encore. */",
+  "export const REAGENT_NAMES: Readonly<Record<string, string>> = {",
+  ...[...reagentNames].sort(([a], [b]) => a - b).map(([id, name]) => `  ${id}: ${JSON.stringify(name)},`),
   "};",
   "",
 ];

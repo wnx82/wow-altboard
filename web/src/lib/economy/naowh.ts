@@ -1,4 +1,4 @@
-import { desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import * as t from "@/db/schema";
 
@@ -53,9 +53,9 @@ export async function listNaowhHouses(db: Database, flavor: string): Promise<Nao
     .sort((a, b) => (b.scannedAt?.getTime() ?? -1) - (a.scannedAt?.getTime() ?? -1) || b.items - a.items || a.id - b.id);
 }
 
-/** Derniers prix de tous les objets d'une maison, et leur dernier jour dans l'historique. */
-export async function loadNaowhPrices(db: Database, houseId: number): Promise<Map<number, NaowhPrice>> {
-  const [rows, days] = await Promise.all([loadScanPrices(db, houseId), loadLatestDays(db, houseId)]);
+/** Derniers prix des objets d'une maison (tous sans liste), et leur dernier jour dans l'historique. */
+export async function loadNaowhPrices(db: Database, houseId: number, itemIds?: readonly number[]): Promise<Map<number, NaowhPrice>> {
+  const [rows, days] = await Promise.all([loadScanPrices(db, houseId, itemIds), loadLatestDays(db, houseId, itemIds)]);
   const prices = new Map<number, NaowhPrice>(rows.map(({ itemId, ...price }) => [itemId, { ...price, market: null }]));
   for (const { itemId, ...market } of days) {
     const price = prices.get(itemId);
@@ -65,7 +65,7 @@ export async function loadNaowhPrices(db: Database, houseId: number): Promise<Ma
   return prices;
 }
 
-function loadScanPrices(db: Database, houseId: number) {
+function loadScanPrices(db: Database, houseId: number, itemIds: readonly number[] | undefined) {
   return db
     .select({
       itemId: t.naowhPrices.itemId,
@@ -76,11 +76,11 @@ function loadScanPrices(db: Database, houseId: number) {
       medianAt: t.naowhPrices.medianAt,
     })
     .from(t.naowhPrices)
-    .where(eq(t.naowhPrices.houseId, houseId));
+    .where(and(eq(t.naowhPrices.houseId, houseId), itemIds && inArray(t.naowhPrices.itemId, [...itemIds])));
 }
 
 /** Dernier jour de l'historique de chaque objet (clé primaire maison, objet, jour : un parcours d'index). */
-function loadLatestDays(db: Database, houseId: number) {
+function loadLatestDays(db: Database, houseId: number, itemIds: readonly number[] | undefined) {
   return db
     .selectDistinctOn([t.naowhPriceDays.itemId], {
       itemId: t.naowhPriceDays.itemId,
@@ -89,7 +89,7 @@ function loadLatestDays(db: Database, houseId: number) {
       listed: t.naowhPriceDays.listed,
     })
     .from(t.naowhPriceDays)
-    .where(eq(t.naowhPriceDays.houseId, houseId))
+    .where(and(eq(t.naowhPriceDays.houseId, houseId), itemIds && inArray(t.naowhPriceDays.itemId, [...itemIds])))
     .orderBy(t.naowhPriceDays.itemId, desc(t.naowhPriceDays.day));
 }
 

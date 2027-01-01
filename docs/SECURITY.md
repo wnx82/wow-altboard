@@ -131,7 +131,12 @@ page du guide puis la garde en base (`wowhead_guides`) ; il lit de même les lis
 wowtbc.gg (site 0.53.0), avec les mêmes limites. Depuis le site 0.55.0, une page jamais lue l'est dès
 que sa vue s'affiche dans un navigateur connecté, par la même action que les boutons : au plus une
 première lecture par page (57 en tout : 30 listes, 26 guides et celui d'Onyxia). Une page déjà gardée n'est relue
-que sur demande.
+que sur demande ; seule exception, des listes gardées avant le site 0.57.0, sans niveau d'objet, sont
+relues une fois à l'ouverture de l'onglet.
+
+Choisir un objet ou un enchantement du BiS (site 0.57.0) exige une session et n'appelle aucun autre site :
+la spécialisation doit être de la classe du personnage, l'objet figurer à cet emplacement dans la liste
+gardée, et l'enchantement dans le catalogue du code.
 
 | Mesure | Détail |
 |---|---|

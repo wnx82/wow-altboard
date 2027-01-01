@@ -111,7 +111,7 @@ describe("BiS d'un personnage", () => {
     const head = plan.rows[0];
     assert.deepEqual(head.picks.map((pick) => pick.itemId), [100]);
     assert.deepEqual(head.owned.map((entry) => [entry.itemId, entry.status.kind]), [[101, "equipped"]]);
-    assert.deepEqual(head.others.map((entry) => [entry.itemId, entry.status.kind]), [[102, "transfer"]]);
+    assert.deepEqual(head.options.slice(2).map((entry) => [entry.itemId, entry.status.kind]), [[102, "transfer"]]);
   });
 
   test("objet par faction : celui de la faction du personnage", () => {
@@ -138,7 +138,7 @@ describe("BiS d'un personnage", () => {
 
   test("butin d'Onyxia : la liste du guide de raid marque aussi les lignes du guide de classe", () => {
     const plan = planBis(input({ content: "sans-raid", loot: { title: null, modifiedAt: null, itemIds: [102], items: {} } }));
-    assert.deepEqual(plan.rows[0].others.map((entry) => entry.itemId), [101], "102 vient d'Onyxia : écarté sans raid");
+    assert.deepEqual(plan.rows[0].options.slice(1).map((entry) => entry.itemId), [101], "102 vient d'Onyxia : écarté sans raid");
     assert.equal(plan.rows[0].hidden, 1);
   });
 

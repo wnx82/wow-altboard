@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Holding } from "@/lib/dashboard/inventory-view";
 import type { GearSpec } from "../gear";
-import { type ListPlan, pickList, planList } from "./list-plan";
+import { applyChoice, type ListChoices, type ListPlan, pickList, planList } from "./list-plan";
 import { type BisLists, listLabel, parseBisLists } from "./lists";
 import { bossPortrait, itemSource, placeTones, readPlace } from "./sources";
 import { BOSSES } from "./sources-data";
 import { BIS_SPECS, findSpec, guideUrl, isGuideKey, listDataUrl, listKey } from "./specs";
 import { weightsOf } from "./weights";
 
-type Source = { id: number; name?: string; slot?: string; source?: string; source_type?: string; rarity?: string; icon?: string };
+type Source = { id: number; ilvl?: number; name?: string; slot?: string; source?: string; source_type?: string; rarity?: string; icon?: string };
 
 /** page-data.json de wowtbc.gg réduit à ce qui sert. */
 const page = (bisList: Record<string, unknown>, gearData: Source[] = [], enchantsData: unknown[] = []) =>
@@ -29,7 +29,7 @@ const WARLOCK = page(
         waist: options(20, 21),
         "finger 1": options(30, [31, -1]),
         "finger 2": options(30, [31, 0], [32, -2]),
-        weapon: options(40),
+        weapon: options(40, [42, -3]),
         ranged: options(41),
       },
       enchants: { head: { id: 900, name: "Arcanum of Focus" }, weapon: { id: 901, name: "Enchant 2H Weapon - Spellblasting" } },
@@ -51,8 +51,9 @@ const WARLOCK = page(
     { id: 32, source: "The Princess Saved?", source_type: "Quest (Horde)" },
     { id: 40, source: "Kathris the Haunted", source_type: "Hyjal Summit", slot: "two-hand" },
     { id: 41, source: "Vectus", source_type: "Scholomance" },
+    { id: 42, source: "Vectus", source_type: "Scholomance", slot: "one-hand" },
     { id: 50, source: "Pix Xizzix (STV)", source_type: "75 Tarnished Undermine Real" },
-    { id: 777, name: "Objet que rien ne cite" },
+    { id: 777, name: "Objet que rien ne cite", ilvl: 66 },
   ],
   [
     { id: 900, name: "Arcanum of Focus", text: "Healing and Spell Damage +8" },
@@ -158,14 +159,15 @@ describe("liste vue d'un personnage", () => {
     ]);
     assert.deepEqual(elsewhere.map((entry) => entry.label), ["Taille"]);
     assert.deepEqual(counts, { picks: 7, equipped: 0, held: 0, transfer: 0, missing: 7 }, "la main gauche facultative ne compte pas");
-    assert.deepEqual(rows[6].others.map((entry) => entry.itemId), [9, 50]);
+    assert.deepEqual(rows[6].options.map((entry) => entry.itemId), [9, 50]);
+    assert.equal(rows[6].empty, "deux-mains");
   });
 
   test("objets de l'autre faction écartés, sauf déjà possédés", () => {
     const horde = plan({ character: { id: 1, classToken: "WARLOCK", faction: "Horde" } });
     assert.equal(horde.rows[2].pick?.itemId, 20);
-    assert.ok(horde.rows[4].others.some((entry) => entry.itemId === 32));
-    assert.ok(!plan().rows[4].others.some((entry) => entry.itemId === 32));
+    assert.ok(horde.rows[4].options.some((entry) => entry.itemId === 32));
+    assert.ok(!plan().rows[4].options.some((entry) => entry.itemId === 32));
     assert.equal(plan({ equipped: [20] }).rows[2].pick?.itemId, 20);
   });
 
@@ -177,8 +179,46 @@ describe("liste vue d'un personnage", () => {
     assert.equal(rows[0].owned, null, "un objet déjà gardé n'appelle pas de solution d'attente");
     const waiting = plan({ holdings: [bag(12, 1), bag(11, 2)] });
     assert.equal(waiting.rows[0].owned?.itemId, 11, "le mieux classé des objets possédés");
-    assert.deepEqual(waiting.rows[0].others.map((entry) => entry.itemId), [12]);
+    assert.deepEqual(waiting.rows[0].options.map((entry) => entry.itemId), [10, 11, 12], "toutes les possibilités, l'objet retenu compris");
   });
+
+  const choose = (itemId: number) => ({ itemId, enchantId: null });
+  const picks = (choices: ListChoices) => new Map(plan({ choices }).rows.map((row) => [row.label, [row.pick?.itemId ?? null, row.chosen]]));
+
+  test("un choix remplace le conseil, et les lieux à visiter suivent", () => {
+    const chosen = plan({ choices: { head: choose(12) } });
+    assert.deepEqual([chosen.rows[0].pick?.itemId, chosen.rows[0].chosen], [12, true]);
+    assert.ok(!chosen.groups.some((group) => group.entries.some(({ entry }) => entry.itemId === 10)));
+    assert.deepEqual(picks({ head: choose(999) }).get("Tête"), [10, false], "objet que la liste ne cite plus : le conseil revient");
+    assert.deepEqual(picks({ head: { itemId: null, enchantId: 5 } }).get("Tête"), [10, false]);
+  });
+
+  test("objet cité deux fois à un emplacement : une seule possibilité", () => {
+    const list = pickList(parsed, "t1");
+    const twice = { ...list, slots: list.slots.map((slot) => (slot.id === "head" ? { ...slot, options: [...slot.options, slot.options[0]] } : slot)) };
+    assert.deepEqual(plan({ list: twice }).rows[0].options.map((entry) => entry.itemId), [10, 11, 12]);
+  });
+
+  test("anneaux : un objet choisi à une place n'est plus proposé à l'autre", () => {
+    const rings = picks({ "finger 2": choose(30) });
+    assert.deepEqual(rings.get("Anneau 2"), [30, true]);
+    assert.notEqual(rings.get("Anneau 1")?.[0], 30);
+    const moved = applyChoice({ "finger 1": { itemId: 30, enchantId: 7 }, head: choose(30) }, "finger 2", { itemId: 30 });
+    assert.deepEqual(moved, { "finger 1": { itemId: null, enchantId: 7 }, head: choose(30), "finger 2": choose(30) });
+    assert.deepEqual(applyChoice({ head: choose(12) }, "head", { enchantId: 7 }), { head: { itemId: 12, enchantId: 7 } });
+  });
+
+  test("armes : une main choisie rend la main gauche, deux mains la vident", () => {
+    const oneHand = plan({ choices: { weapon: choose(42) } });
+    const off = oneHand.rows.find((row) => row.slot.id === "off hand")!;
+    assert.deepEqual([off.pick?.itemId, off.empty], [9, null]);
+    assert.equal(plan({ choices: { "off hand": choose(50) } }).rows[6].pick, null, "arme conseillée à deux mains : la main gauche choisie attend");
+    assert.equal(plan({ choices: { weapon: choose(42), "off hand": choose(50) } }).rows[6].pick?.itemId, 50);
+  });
+});
+
+test("niveau d'objet gardé pour tous les objets, cités ou non", () => {
+  assert.deepEqual(parsed.levels, { 777: 66 });
 });
 
 describe("spécialisations", () => {
@@ -197,7 +237,7 @@ describe("spécialisations", () => {
   });
 
   test("les données gardées ne contiennent que ce que le type annonce", () => {
-    const keys: (keyof BisLists)[] = ["lists", "items", "enchants"];
+    const keys: (keyof BisLists)[] = ["lists", "items", "enchants", "levels"];
     assert.deepEqual(Object.keys(parsed), keys);
   });
 });

@@ -246,6 +246,13 @@
       "when": 1798027366859,
       "tag": "0034_play_now",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1798843145956,
+      "tag": "0035_bis_choices",
+      "breakpoints": true
     }
   ]
 }
